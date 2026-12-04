@@ -246,6 +246,13 @@ BOOST_INT128_BUILTIN_CONSTEXPR std::_Signed128 builtin128_and_i(const std::_Sign
 
 #endif // Platform macros
 
+// GCC on ARM64 branches on the high word test of the two word ordering comparisons, which
+// mispredicts on mixed data and keeps loops scalar, so it uses the branch free form instead.
+// Clang (any target) and x86-64 measured slower with that form, so they keep their paths
+#if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__)
+#  define BOOST_INT128_HAS_BRANCHLESS_ORDERING
+#endif
+
 // Hardware 128-bit by 64-bit unsigned division via the x86-64 DIV instruction
 // Excluded on the CUDA and SYCL device passes (the device target is not x86-64)
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER) && !defined(__CUDA_ARCH__) && !defined(__SYCL_DEVICE_ONLY__)

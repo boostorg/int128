@@ -691,6 +691,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<(const int1
         return builtin_lhs < builtin_rhs;
     }
 
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.signed_high() < rhs.signed_high()) | ((lhs.high == rhs.high) & (lhs.low < rhs.low));
+
     #else
 
     return lhs.high == rhs.high ? lhs.low < rhs.low : lhs.signed_high() < rhs.signed_high();
@@ -785,6 +789,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>(const int1
         return builtin_lhs > builtin_rhs;
     }
 
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.signed_high() > rhs.signed_high()) | ((lhs.high == rhs.high) & (lhs.low > rhs.low));
+
     #else
 
     return lhs.high == rhs.high ? lhs.low > rhs.low : lhs.signed_high() > rhs.signed_high();
@@ -858,6 +866,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<=(const int
         return builtin_lhs <= builtin_rhs;
     }
 
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.signed_high() < rhs.signed_high()) | ((lhs.high == rhs.high) & (lhs.low <= rhs.low));
+
     #else
 
     return lhs.high == rhs.high ? lhs.low <= rhs.low : lhs.signed_high() <= rhs.signed_high();
@@ -930,6 +942,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>=(const int
 
         return builtin_lhs >= builtin_rhs;
     }
+
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.signed_high() > rhs.signed_high()) | ((lhs.high == rhs.high) & (lhs.low >= rhs.low));
 
     #else
 

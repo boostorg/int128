@@ -568,7 +568,9 @@ BOOST_INT128_HOST_DEVICE constexpr bool operator==(const UnsignedInteger lhs, co
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator==(const uint128 lhs, const uint128 rhs) noexcept
 {
-    #if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_AMD64)
+    // GCC on x86-64 compares the words faster than the builtin, and vectorizes loops of them.
+    // Clang on x86-64 keeps the builtin, which is faster for it in AVX2 loops
+    #if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_AMD64) || (defined(__x86_64__) && !defined(__clang__))
 
     return lhs.low == rhs.low && lhs.high == rhs.high;
 
@@ -664,7 +666,8 @@ BOOST_INT128_HOST_DEVICE constexpr bool operator!=(const UnsignedInteger lhs, co
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator!=(const uint128 lhs, const uint128 rhs) noexcept
 {
-    #if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_AMD64)
+    // Same choice of path as operator==
+    #if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_AMD64) || (defined(__x86_64__) && !defined(__clang__))
 
     return lhs.low != rhs.low || lhs.high != rhs.high;
 
@@ -805,6 +808,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<(const uint
         }
     }
 
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.high < rhs.high) | ((lhs.high == rhs.high) & (lhs.low < rhs.low));
+
     #else
 
     return lhs.high == rhs.high ? lhs.low < rhs.low : lhs.high < rhs.high;
@@ -921,6 +928,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<=(const uin
             return l[0] <= r[0];
         }
     }
+
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.high < rhs.high) | ((lhs.high == rhs.high) & (lhs.low <= rhs.low));
 
     #else
 
@@ -1039,6 +1050,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>(const uint
         }
     }
 
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.high > rhs.high) | ((lhs.high == rhs.high) & (lhs.low > rhs.low));
+
     #else
 
     return lhs.high == rhs.high ? rhs.low < lhs.low : rhs.high < lhs.high;
@@ -1155,6 +1170,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>=(const uin
             return l[0] >= r[0];
         }
     }
+
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.high > rhs.high) | ((lhs.high == rhs.high) & (lhs.low >= rhs.low));
 
     #else
 
