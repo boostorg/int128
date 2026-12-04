@@ -187,6 +187,98 @@ BOOST_INT128_HOST_DEVICE constexpr int num_digits(const int128::uint128& x) noex
     return estimated_digits;
 }
 
+// Parses [first, last) into a 128-bit Integer with the contract of Boost.Charconv's
+// from_chars_integer_impl. That function assigns BOOST_CHARCONV_INT128_MAX to uint128
+// in a branch that is a plain if before C++17, and uint128 has no builtin 128-bit
+// operands without BOOST_INT128_HAS_INT128, so its loop is mirrored here for that case.
+template <typename Integer>
+BOOST_INT128_HOST_DEVICE BOOST_CXX14_CONSTEXPR from_chars_result from_chars_128_impl(const char* first, const char* last, Integer& value, const int base) noexcept
+{
+    #if defined(BOOST_CHARCONV_HAS_INT128) && !defined(BOOST_INT128_HAS_INT128)
+
+    if (!((first <= last) && (base >= 2 && base <= 36)))
+    {
+        return {first, std::errc::invalid_argument};
+    }
+
+    auto is_negative {false};
+    auto next {first};
+
+    if (next != last)
+    {
+        if (std::numeric_limits<Integer>::is_signed && *next == '-')
+        {
+            is_negative = true;
+            ++next;
+        }
+        else if (*next == '-' || *next == '+' || *next == ' ')
+        {
+            return {first, std::errc::invalid_argument};
+        }
+    }
+
+    // The magnitude of the most negative value is one more than the maximum
+    int128::uint128 max_value {static_cast<int128::uint128>((std::numeric_limits<Integer>::max)())};
+    if (is_negative)
+    {
+        ++max_value;
+    }
+
+    const int128::uint128 unsigned_base {static_cast<int128::uint128>(base)};
+    const int128::uint128 overflow_value {max_value / unsigned_base};
+    const int128::uint128 max_digit {max_value % unsigned_base};
+
+    if (next == last)
+    {
+        return {first, std::errc::invalid_argument};
+    }
+
+    const auto first_digit {digit_from_char(*next)};
+    if (first_digit >= base)
+    {
+        return {first, std::errc::invalid_argument};
+    }
+
+    int128::uint128 result {first_digit};
+    auto overflowed {false};
+
+    // Every digit is checked against the bound, which avoids relying on Charconv's
+    // log_2_table (Boost 1.86 and later) for an unchecked leading window
+    for (++next; next != last; ++next)
+    {
+        const auto current_digit {digit_from_char(*next)};
+        if (current_digit >= base)
+        {
+            break;
+        }
+
+        if (result < overflow_value || (result == overflow_value && current_digit <= max_digit))
+        {
+            result = result * unsigned_base + current_digit;
+        }
+        else
+        {
+            // Keep consuming digits so the returned pointer is past the whole number
+            overflowed = true;
+        }
+    }
+
+    if (overflowed)
+    {
+        return {next, std::errc::result_out_of_range};
+    }
+
+    value = is_negative ? static_cast<Integer>(-result) : static_cast<Integer>(result);
+
+    return {next, std::errc()};
+
+    #else
+
+    return from_chars_integer_impl<Integer, int128::uint128>(first, last, value, base);
+
+    #endif
+}
+
 } // namespace detail
 
 BOOST_INT128_HOST_DEVICE BOOST_CHARCONV_CONSTEXPR to_chars_result to_chars(char* first, char* last, const int128::uint128 value, const int base = 10) noexcept
@@ -219,22 +311,22 @@ BOOST_INT128_HOST_DEVICE BOOST_CHARCONV_CONSTEXPR to_chars_result to_chars(char*
 
 BOOST_INT128_HOST_DEVICE BOOST_CHARCONV_GCC5_CONSTEXPR from_chars_result from_chars(const char* first, const char* last, int128::uint128& value, const int base = 10) noexcept
 {
-    return detail::from_chars_integer_impl<int128::uint128, int128::uint128>(first, last, value, base);
+    return detail::from_chars_128_impl(first, last, value, base);
 }
 
 BOOST_CHARCONV_GCC5_CONSTEXPR from_chars_result from_chars(core::string_view sv, int128::uint128& value, const int base = 10) noexcept
 {
-    return detail::from_chars_integer_impl<int128::uint128, int128::uint128>(sv.data(), sv.data() + sv.size(), value, base);
+    return detail::from_chars_128_impl(sv.data(), sv.data() + sv.size(), value, base);
 }
 
 BOOST_INT128_HOST_DEVICE BOOST_CHARCONV_GCC5_CONSTEXPR from_chars_result from_chars(const char* first, const char* last, int128::int128& value, const int base = 10) noexcept
 {
-    return detail::from_chars_integer_impl<int128::int128, int128::uint128>(first, last, value, base);
+    return detail::from_chars_128_impl(first, last, value, base);
 }
 
 BOOST_CHARCONV_GCC5_CONSTEXPR from_chars_result from_chars(core::string_view sv, int128::int128& value, int base = 10) noexcept
 {
-    return detail::from_chars_integer_impl<int128::int128, int128::uint128>(sv.data(), sv.data() + sv.size(), value, base);
+    return detail::from_chars_128_impl(sv.data(), sv.data() + sv.size(), value, base);
 }
 
 } // namespace charconv
