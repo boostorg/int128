@@ -280,6 +280,13 @@ BOOST_INT128_BUILTIN_CONSTEXPR std::_Signed128 builtin128_and_i(const std::_Sign
 
 #endif // Platform macros
 
+// GCC on ARM64 branches on the high word test of the two word ordering comparisons, which
+// mispredicts on mixed data and keeps loops scalar, so it uses the branch free form instead.
+// Clang (any target) and x86-64 measured slower with that form, so they keep their paths
+#if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__)
+#  define BOOST_INT128_HAS_BRANCHLESS_ORDERING
+#endif
+
 // Hardware 128-bit by 64-bit unsigned division via the x86-64 DIV instruction
 // Excluded on the CUDA and SYCL device passes (the device target is not x86-64)
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER) && !defined(__CUDA_ARCH__) && !defined(__SYCL_DEVICE_ONLY__)
@@ -2542,6 +2549,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<(const int1
         return builtin_lhs < builtin_rhs;
     }
 
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.signed_high() < rhs.signed_high()) | ((lhs.high == rhs.high) & (lhs.low < rhs.low));
+
     #else
 
     return lhs.high == rhs.high ? lhs.low < rhs.low : lhs.signed_high() < rhs.signed_high();
@@ -2636,6 +2647,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>(const int1
         return builtin_lhs > builtin_rhs;
     }
 
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.signed_high() > rhs.signed_high()) | ((lhs.high == rhs.high) & (lhs.low > rhs.low));
+
     #else
 
     return lhs.high == rhs.high ? lhs.low > rhs.low : lhs.signed_high() > rhs.signed_high();
@@ -2709,6 +2724,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<=(const int
         return builtin_lhs <= builtin_rhs;
     }
 
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.signed_high() < rhs.signed_high()) | ((lhs.high == rhs.high) & (lhs.low <= rhs.low));
+
     #else
 
     return lhs.high == rhs.high ? lhs.low <= rhs.low : lhs.signed_high() <= rhs.signed_high();
@@ -2781,6 +2800,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>=(const int
 
         return builtin_lhs >= builtin_rhs;
     }
+
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.signed_high() > rhs.signed_high()) | ((lhs.high == rhs.high) & (lhs.low >= rhs.low));
 
     #else
 
@@ -5395,7 +5418,9 @@ BOOST_INT128_HOST_DEVICE constexpr bool operator==(const UnsignedInteger lhs, co
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator==(const uint128 lhs, const uint128 rhs) noexcept
 {
-    #if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_AMD64)
+    // GCC on x86-64 compares the words faster than the builtin, and vectorizes loops of them.
+    // Clang on x86-64 keeps the builtin, which is faster for it in AVX2 loops
+    #if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_AMD64) || (defined(__x86_64__) && !defined(__clang__))
 
     return lhs.low == rhs.low && lhs.high == rhs.high;
 
@@ -5491,7 +5516,8 @@ BOOST_INT128_HOST_DEVICE constexpr bool operator!=(const UnsignedInteger lhs, co
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator!=(const uint128 lhs, const uint128 rhs) noexcept
 {
-    #if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_AMD64)
+    // Same choice of path as operator==
+    #if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_AMD64) || (defined(__x86_64__) && !defined(__clang__))
 
     return lhs.low != rhs.low || lhs.high != rhs.high;
 
@@ -5632,6 +5658,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<(const uint
         }
     }
 
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.high < rhs.high) | ((lhs.high == rhs.high) & (lhs.low < rhs.low));
+
     #else
 
     return lhs.high == rhs.high ? lhs.low < rhs.low : lhs.high < rhs.high;
@@ -5748,6 +5778,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<=(const uin
             return l[0] <= r[0];
         }
     }
+
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.high < rhs.high) | ((lhs.high == rhs.high) & (lhs.low <= rhs.low));
 
     #else
 
@@ -5866,6 +5900,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>(const uint
         }
     }
 
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.high > rhs.high) | ((lhs.high == rhs.high) & (lhs.low > rhs.low));
+
     #else
 
     return lhs.high == rhs.high ? rhs.low < lhs.low : rhs.high < lhs.high;
@@ -5982,6 +6020,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>=(const uin
             return l[0] >= r[0];
         }
     }
+
+    #elif defined(BOOST_INT128_HAS_BRANCHLESS_ORDERING)
+
+    return (lhs.high > rhs.high) | ((lhs.high == rhs.high) & (lhs.low >= rhs.low));
 
     #else
 
