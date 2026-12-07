@@ -105,6 +105,8 @@ run test_div_primitives.cpp ;
 run test_int_div.cpp ;
 
 run test_num_digits.cpp ;
+run test_charconv_from_chars.cpp ;
+run test_charconv_from_chars.cpp : : : <define>BOOST_INT128_NO_BUILTIN_INT128 : test_charconv_from_chars_no_builtin ;
 run test_spaceship_operator.cpp ;
 run test_to_string.cpp ;
 
