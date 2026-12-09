@@ -11,6 +11,7 @@
 #include <boost/int128/detail/constants.hpp>
 #include <boost/int128/detail/clz.hpp>
 #include <boost/int128/detail/common_add.hpp>
+#include <boost/int128/detail/common_shift.hpp>
 #include <boost/int128/detail/common_mul.hpp>
 #include <boost/int128/detail/common_div.hpp>
 #include <boost/int128/detail/float_conversion.hpp>
@@ -1603,34 +1604,22 @@ BOOST_INT128_HOST_DEVICE constexpr uint128 default_ls_impl(const uint128 lhs, co
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
     // undefined behavior, exactly as for the built-in shift operators. In a
     // constant expression the compiler diagnoses it; at runtime it is unspecified.
-    if (rhs == 0)
-    {
-        return lhs;
-    }
-
-    if (rhs == 64)
-    {
-        return {lhs.low, 0};
-    }
-
-    if (rhs > 64)
-    {
-        return {lhs.low << (rhs - 64), 0};
-    }
-
-    return {
-        (lhs.high << rhs) | (lhs.low >> (64 - rhs)),
-        lhs.low << rhs
-    };
+    // Emulate SHLD so every 64-bit shift count stays in 0..63 and loops can vectorize.
+    const auto words {detail::u128_shl_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return {words.high, words.low};
 }
 
 template <typename T>
 BOOST_INT128_HOST_DEVICE uint128 intrinsic_ls_impl(const uint128 lhs, const T rhs) noexcept
 {
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
-    // undefined behavior, exactly as for the built-in shift operators; delegate
-    // straight to the native type so we produce identical results.
-    #ifdef BOOST_INT128_HAS_INT128
+    // undefined behavior, exactly as for the built-in shift operators.
+    #if defined(BOOST_INT128_HAS_VECTORIZABLE_SHIFT)
+
+    const auto words {detail::u128_shl_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return {words.high, words.low};
+
+    #elif defined(BOOST_INT128_HAS_INT128)
 
     #  if defined(__aarch64__)
 
@@ -1659,25 +1648,7 @@ BOOST_INT128_HOST_DEVICE uint128 intrinsic_ls_impl(const uint128 lhs, const T rh
 
     #else
 
-    if (rhs == 0)
-    {
-        return lhs;
-    }
-
-    if (rhs == 64)
-    {
-        return {lhs.low, 0};
-    }
-
-    if (rhs > 64)
-    {
-        return {lhs.low << (rhs - 64), 0};
-    }
-
-    return {
-        (lhs.high << rhs) | (lhs.low >> (64 - rhs)),
-        lhs.low << rhs
-    };
+    return default_ls_impl(lhs, rhs);
 
     #endif
 }
@@ -1810,34 +1781,22 @@ BOOST_INT128_HOST_DEVICE constexpr uint128 default_rs_impl(const uint128 lhs, co
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
     // undefined behavior, exactly as for the built-in shift operators. In a
     // constant expression the compiler diagnoses it; at runtime it is unspecified.
-    if (rhs == 0)
-    {
-        return lhs;
-    }
-
-    if (rhs == 64)
-    {
-        return {0, lhs.high};
-    }
-
-    if (rhs > 64)
-    {
-        return {0, lhs.high >> (rhs - 64)};
-    }
-
-    return {
-        lhs.high >> rhs,
-        (lhs.low >> rhs) | (lhs.high << (64 - rhs))
-    };
+    // Emulate SHRD so every 64-bit shift count stays in 0..63 and loops can vectorize.
+    const auto words {detail::u128_shr_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return {words.high, words.low};
 }
 
 template <typename Integer>
 BOOST_INT128_HOST_DEVICE uint128 intrinsic_rs_impl(const uint128 lhs, const Integer rhs) noexcept
 {
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
-    // undefined behavior, exactly as for the built-in shift operators; delegate
-    // straight to the native type so we produce identical results.
-    #ifdef BOOST_INT128_HAS_INT128
+    // undefined behavior, exactly as for the built-in shift operators.
+    #if defined(BOOST_INT128_HAS_VECTORIZABLE_SHIFT)
+
+    const auto words {detail::u128_shr_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return {words.high, words.low};
+
+    #elif defined(BOOST_INT128_HAS_INT128)
 
     #  ifdef __aarch64__
 
@@ -1864,24 +1823,7 @@ BOOST_INT128_HOST_DEVICE uint128 intrinsic_rs_impl(const uint128 lhs, const Inte
 
     #else
 
-    if (rhs == 0)
-    {
-        return lhs;
-    }
-
-    if (rhs == 64)
-    {
-        return {0, lhs.high};
-    }
-
-    if (rhs < 64)
-    {
-        const auto result_low {(lhs.low >> rhs) | (lhs.high << (64 - rhs))};
-        const auto result_high {lhs.high >> rhs};
-        return {result_high, result_low};
-    }
-
-    return {0, lhs.high >> (rhs - 64)};
+    return default_rs_impl(lhs, rhs);
 
     #endif
 }
