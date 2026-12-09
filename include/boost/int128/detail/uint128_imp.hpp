@@ -1941,10 +1941,11 @@ BOOST_INT128_HOST_DEVICE inline uint128& uint128::operator>>=(Integer rhs) noexc
 
 BOOST_INT128_HOST_DEVICE constexpr uint128& uint128::operator++() noexcept
 {
-    if (++low == UINT64_C(0))
-    {
-        ++high;
-    }
+    // Branch-free carry: Clang keeps a conditional ++high scalar in loops, while
+    // this form vectorizes and still emits add/adc for a single value
+    const auto new_low {low + UINT64_C(1)};
+    high += static_cast<std::uint64_t>(new_low == UINT64_C(0));
+    low = new_low;
 
     return *this;
 }
@@ -1962,10 +1963,10 @@ BOOST_INT128_HOST_DEVICE constexpr uint128 uint128::operator++(int) noexcept
 
 BOOST_INT128_HOST_DEVICE constexpr uint128& uint128::operator--() noexcept
 {
-    if (--low == UINT64_MAX)
-    {
-        --high;
-    }
+    // Branch-free borrow, matching operator++
+    const auto new_low {low - UINT64_C(1)};
+    high -= static_cast<std::uint64_t>(low == UINT64_C(0));
+    low = new_low;
 
     return *this;
 }
