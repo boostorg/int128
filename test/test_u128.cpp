@@ -811,14 +811,14 @@ void test_operator_left_shift()
 
         BOOST_TEST(shifted_emulated == shifted_builtin);
 
-        // Test 3: Test with IntType as left operand and int128 variants as right operand
-        auto int_shift_builtin = value << static_cast<unsigned>(builtin_value);
-        auto int_shift_emulated = value << static_cast<unsigned>(emulated_value);
+        // Test 3: IntType on the left, 128-bit count on the right (in-range only)
+        auto int_shift_emulated = value << static_cast<boost::int128::uint128>(shift_value);
+        auto int_shift_reference = value << shift_value;
 
-        static_assert(std::is_same<decltype(int_shift_builtin),
-                                   decltype(int_shift_emulated)>::value, "Mismatched types");
+        static_assert(std::is_same<decltype(int_shift_emulated),
+                                   decltype(int_shift_reference)>::value, "Mismatched types");
 
-        BOOST_TEST(int_shift_emulated == int_shift_builtin);
+        BOOST_TEST(int_shift_emulated == int_shift_reference);
 
         // Test 4: Test the consteval path
         auto shift_value_consteval = boost::int128::detail::default_ls_impl(emulated_value, shift_value);
@@ -874,14 +874,14 @@ void test_operator_right_shift()
 
         BOOST_TEST(shifted_emulated == shifted_builtin);
 
-        // Test 3: Test with IntType as left operand and int128 variants as right operand
-        auto int_shift_builtin = value >> static_cast<unsigned>(builtin_value);
-        auto int_shift_emulated = value >> static_cast<unsigned>(emulated_value);
+        // Test 3: IntType on the left, 128-bit count on the right (in-range only)
+        auto int_shift_emulated = value >> static_cast<boost::int128::uint128>(shift_value);
+        auto int_shift_reference = value >> shift_value;
 
-        static_assert(std::is_same<decltype(int_shift_builtin),
-                                   decltype(int_shift_emulated)>::value, "Mismatched types");
+        static_assert(std::is_same<decltype(int_shift_emulated),
+                                   decltype(int_shift_reference)>::value, "Mismatched types");
 
-        BOOST_TEST(int_shift_emulated == int_shift_builtin);
+        BOOST_TEST(int_shift_emulated == int_shift_reference);
 
         // Test 4: Test the consteval path
         auto shift_value_consteval = boost::int128::detail::default_rs_impl(emulated_value, shift_value);

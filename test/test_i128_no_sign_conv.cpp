@@ -583,14 +583,14 @@ void test_operator_left_shift()
 
         BOOST_TEST(shifted_emulated == shifted_builtin); // LCOV_EXCL_LINE
 
-        // Test 3: Test with IntType as left operand and int128 variants as right operand
-        auto int_shift_builtin = value << static_cast<unsigned>(builtin_value);
-        auto int_shift_emulated = value << static_cast<unsigned>(emulated_value);
+        // Test 3: IntType on the left, 128-bit count on the right (in-range only)
+        auto int_shift_emulated = value << static_cast<boost::int128::int128>(shift_value);
+        auto int_shift_reference = value << shift_value;
 
-        static_assert(std::is_same<decltype(int_shift_builtin),
-                                   decltype(int_shift_emulated)>::value, "Mismatched types");
+        static_assert(std::is_same<decltype(int_shift_emulated),
+                                   decltype(int_shift_reference)>::value, "Mismatched types");
 
-        BOOST_TEST(int_shift_emulated == int_shift_builtin); // LCOV_EXCL_LINE
+        BOOST_TEST(int_shift_emulated == int_shift_reference); // LCOV_EXCL_LINE
     }
 }
 
@@ -624,14 +624,14 @@ void test_operator_right_shift()
 
         BOOST_TEST(shifted_emulated == shifted_builtin); // LCOV_EXCL_LINE
 
-        // Test 3: Test with IntType as left operand and int128 variants as right operand
-        auto int_shift_builtin = value >> static_cast<unsigned>(builtin_value);
-        auto int_shift_emulated = value >> static_cast<unsigned>(emulated_value);
+        // Test 3: IntType on the left, 128-bit count on the right (in-range only)
+        auto int_shift_emulated = value >> static_cast<boost::int128::int128>(shift_value);
+        auto int_shift_reference = value >> shift_value;
 
-        static_assert(std::is_same<decltype(int_shift_builtin),
-                                   decltype(int_shift_emulated)>::value, "Mismatched types");
+        static_assert(std::is_same<decltype(int_shift_emulated),
+                                   decltype(int_shift_reference)>::value, "Mismatched types");
 
-        BOOST_TEST(int_shift_emulated == int_shift_builtin); // LCOV_EXCL_LINE
+        BOOST_TEST(int_shift_emulated == int_shift_reference); // LCOV_EXCL_LINE
     }
 }
 
