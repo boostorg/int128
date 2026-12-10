@@ -118,6 +118,8 @@ run test_boundaries.cpp ;
 run test_constexpr_boundaries.cpp ;
 run test_layout.cpp ;
 run test_comparison_words.cpp ;
+run test_shift_words.cpp ;
+run test_inc_dec_words.cpp ;
 
 # Make sure we run the examples as well
 run ../example/hello_world.cpp ;

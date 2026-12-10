@@ -40,6 +40,20 @@ ARM64 keeps the previous code as well: a NEON register holds only one 128-bit va
 * Unary minus of `int128` no longer compiles to a conditional branch with GCC, which made negating unpredictable data almost four times slower.
 Both types now use a branch-free form chosen per compiler and target, which is also faster for `uint128` on ARM64.
 
+=== Performance: vectorizable shift operators
+
+Fixes https://github.com/boostorg/int128/issues/540[#540].
+
+* On x86-64 with GCC and Clang, `operator<<` and `operator>>` for `int128` and `uint128` now emulate `SHLD`/`SHRD` with only 0..63 bit counts on each 64-bit word, then blend the high or low half with a branch-free mask on bit 6 of the count.
+That spelling vectorizes under AVX2 and AVX-512; the previous paths through the native 128-bit type kept such loops scalar.
+ARM64 and other targets keep the previous runtime paths.
+The portable constexpr implementation uses the same `SHLD`/`SHRD` form on every platform.
+
+=== Performance: branch-free increment and decrement
+
+* Prefix `++` and `--` on `int128` and `uint128` no longer branch on low-word wrap.
+The carry or borrow is spelled as a comparison against zero, which Clang can vectorize in loops (the previous `if (++low == 0) ++high` form stayed scalar there) and which still lowers to `add`/`adc` or `sub`/`sbb` for a single value.
+
 === New: C++23 `<stdfloat>` support
 
 Fixes https://github.com/boostorg/int128/issues/513[#513]. `uint128` and `int128` now construct from, convert to, and support mixed arithmetic, comparison, and compound assignment with the pass:[C++23] `<stdfloat>` extended floating-point types: `std::float16_t`, `float32_t`, `float64_t`, `float128_t`, and `bfloat16_t`.
