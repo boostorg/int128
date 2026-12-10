@@ -943,6 +943,93 @@ BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr std::uint64_t negat
 
 #endif // BOOST_INT128_DETAIL_COMMON_ADD_HPP
 // ===== END boost/int128/detail/common_add.hpp =====
+// ===== BEGIN boost/int128/detail/common_shift.hpp =====
+// Copyright 2026 Matt Borland
+// Distributed under the Boost Software License, Version 1.0.
+// https://www.boost.org/LICENSE_1_0.txt
+
+#ifndef BOOST_INT128_DETAIL_COMMON_SHIFT_HPP
+#define BOOST_INT128_DETAIL_COMMON_SHIFT_HPP
+
+// [amalgamate] skipped duplicate include of boost/int128/detail/config.hpp
+
+#ifndef BOOST_INT128_BUILD_MODULE
+
+#include <cstdint>
+
+#endif
+
+// The native 128-bit shifts and the MSVC intrinsics keep loops over these types scalar
+// on x86-64. Emulating SHLD/SHRD with only 0..63 bit counts lets the compiler vectorize.
+// ARM64 keeps the previous paths: a NEON register holds only one 128-bit value.
+#if defined(__x86_64__) && !defined(_WIN32) && (defined(__clang__) || defined(__GNUC__))
+#  define BOOST_INT128_HAS_VECTORIZABLE_SHIFT
+#endif
+
+namespace boost {
+namespace int128 {
+namespace detail {
+
+// Two-word result of a 128-bit shift spelled for the vectorizer
+struct shift_words
+{
+    std::uint64_t high;
+    std::uint64_t low;
+};
+
+// All-ones mask when bit 6 of the count is set, else zero. Selects the high half
+// of a 128-bit shift without a branch so AVX2 loops can blend instead of diverge.
+BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr std::uint64_t shift_half_mask(const std::uint64_t bits) noexcept
+{
+    return UINT64_C(0) - static_cast<std::uint64_t>((bits & 64U) != 0U);
+}
+
+// Left shift of (high, low) by bits in 0..127. Counts of 128 or more are undefined
+// for the operators, as with the builtins. Emulates SHLD so every shift count stays in 0..63.
+BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr shift_words u128_shl_words(
+    const std::uint64_t high, const std::uint64_t low, std::uint64_t bits) noexcept
+{
+    const auto amount {bits & 63U};
+    const auto shifted_high {(high << amount) | ((low >> 1) >> (63U - amount))};
+    const auto shifted_low {low << amount};
+    const auto mask {shift_half_mask(bits)};
+
+    return shift_words{(shifted_high & ~mask) | (shifted_low & mask), shifted_low & ~mask};
+}
+
+// Logical right shift of (high, low) by bits in 0..127. Emulates SHRD.
+BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr shift_words u128_shr_words(
+    const std::uint64_t high, const std::uint64_t low, std::uint64_t bits) noexcept
+{
+    const auto amount {bits & 63U};
+    const auto shifted_high {high >> amount};
+    const auto shifted_low {(low >> amount) | ((high << 1) << (63U - amount))};
+    const auto mask {shift_half_mask(bits)};
+
+    return shift_words{shifted_high & ~mask, (shifted_low & ~mask) | (shifted_high & mask)};
+}
+
+// Arithmetic right shift of (high, low) by bits in 0..127. Emulates SHRD with sign fill.
+BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr shift_words i128_shr_words(
+    const std::uint64_t high, const std::uint64_t low, std::uint64_t bits) noexcept
+{
+    const auto amount {bits & 63U};
+    const auto signed_high {static_cast<std::int64_t>(high)};
+    const auto shifted_high {static_cast<std::uint64_t>(signed_high >> amount)};
+    const auto shifted_low {(low >> amount) | ((high << 1) << (63U - amount))};
+    const auto sign_fill {static_cast<std::uint64_t>(signed_high >> 63)};
+    const auto mask {shift_half_mask(bits)};
+
+    return shift_words{(shifted_high & ~mask) | (sign_fill & mask),
+                       (shifted_low & ~mask) | (shifted_high & mask)};
+}
+
+} // namespace detail
+} // namespace int128
+} // namespace boost
+
+#endif // BOOST_INT128_DETAIL_COMMON_SHIFT_HPP
+// ===== END boost/int128/detail/common_shift.hpp =====
 // ===== BEGIN boost/int128/detail/common_mul.hpp =====
 // Copyright 2025 Matt Borland
 // Distributed under the Boost Software License, Version 1.0.
@@ -3217,35 +3304,22 @@ BOOST_INT128_HOST_DEVICE constexpr int128 default_ls_impl(const int128 lhs, cons
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
     // undefined behavior, exactly as for the built-in shift operators. In a
     // constant expression the compiler diagnoses it; at runtime it is unspecified.
-    if (rhs == 0)
-    {
-        return lhs;
-    }
-
-    if (rhs == 64)
-    {
-        return detail::from_bits(lhs.low, 0);
-    }
-
-    if (rhs > 64)
-    {
-        return detail::from_bits(lhs.low << (rhs - 64), 0);
-    }
-
-    // For shifts < 64
-    std::uint64_t high_part = (lhs.high << rhs) |
-                              (lhs.low >> (64 - rhs));
-
-    return detail::from_bits(high_part, lhs.low << rhs);
+    // Emulate SHLD so every 64-bit shift count stays in 0..63 and loops can vectorize.
+    const auto words {detail::u128_shl_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return detail::from_bits(words.high, words.low);
 }
 
 template <typename Integer>
 BOOST_INT128_HOST_DEVICE int128 intrinsic_ls_impl(const int128 lhs, const Integer rhs) noexcept
 {
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
-    // undefined behavior, exactly as for the built-in shift operators; delegate
-    // straight to the native type so we produce identical results.
-    #ifdef BOOST_INT128_HAS_INT128
+    // undefined behavior, exactly as for the built-in shift operators.
+    #if defined(BOOST_INT128_HAS_VECTORIZABLE_SHIFT)
+
+    const auto words {detail::u128_shl_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return detail::from_bits(words.high, words.low);
+
+    #elif defined(BOOST_INT128_HAS_INT128)
 
     // Left-shifting a negative builtin_i128 is UB pre-C++20
     #  if defined(__aarch64__)
@@ -3290,25 +3364,7 @@ BOOST_INT128_HOST_DEVICE int128 intrinsic_ls_impl(const int128 lhs, const Intege
 
     #else
 
-    if (BOOST_INT128_UNLIKELY(rhs == 0))
-    {
-        return lhs;
-    }
-    if (rhs == 64)
-    {
-        return detail::from_bits(lhs.low, 0);
-    }
-
-    if (rhs > 64)
-    {
-        return detail::from_bits(lhs.low << (rhs - 64), 0);
-    }
-
-    // For shifts < 64
-    const auto high_part = (lhs.high << rhs) |
-                           (lhs.low >> (64 - rhs));
-
-    return detail::from_bits(high_part, lhs.low << rhs);
+    return default_ls_impl(lhs, rhs);
 
     #endif
 }
@@ -3431,32 +3487,22 @@ BOOST_INT128_HOST_DEVICE constexpr int128 default_rs_impl(const int128 lhs, cons
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
     // undefined behavior, exactly as for the built-in shift operators. In a
     // constant expression the compiler diagnoses it; at runtime it is unspecified.
-    if (rhs == 0)
-    {
-        return lhs;
-    }
-
-    if (rhs >= 64)
-    {
-        return detail::from_bits(lhs.signed_high() < 0 ? ~UINT64_C(0) : UINT64_C(0),
-                                 static_cast<std::uint64_t>(lhs.signed_high() >> (rhs - 64)));
-    }
-
-    // For shifts < 64
-    const auto high_to_low {lhs.high << (64 - rhs)};
-    const auto low_shifted {lhs.low >> rhs};
-    const auto low_part {high_to_low | low_shifted};
-
-    return detail::from_bits(static_cast<std::uint64_t>(lhs.signed_high() >> rhs), low_part);
+    // Emulate SHRD with sign fill so every 64-bit shift count stays in 0..63.
+    const auto words {detail::i128_shr_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return detail::from_bits(words.high, words.low);
 }
 
 template <typename Integer>
 BOOST_INT128_HOST_DEVICE int128 intrinsic_rs_impl(const int128 lhs, const Integer rhs) noexcept
 {
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
-    // undefined behavior, exactly as for the built-in shift operators; delegate
-    // straight to the native type so we produce identical results.
-    #ifdef BOOST_INT128_HAS_INT128
+    // undefined behavior, exactly as for the built-in shift operators.
+    #if defined(BOOST_INT128_HAS_VECTORIZABLE_SHIFT)
+
+    const auto words {detail::i128_shr_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return detail::from_bits(words.high, words.low);
+
+    #elif defined(BOOST_INT128_HAS_INT128)
 
     #  if defined(__aarch64__)
 
@@ -3501,23 +3547,7 @@ BOOST_INT128_HOST_DEVICE int128 intrinsic_rs_impl(const int128 lhs, const Intege
 
     #else
 
-    if (BOOST_INT128_UNLIKELY(rhs == 0))
-    {
-        return lhs;
-    }
-
-    if (rhs >= 64)
-    {
-        return detail::from_bits(lhs.signed_high() < 0 ? ~UINT64_C(0) : UINT64_C(0),
-                                 static_cast<std::uint64_t>(lhs.signed_high() >> (rhs - 64)));
-    }
-
-    // For shifts < 64
-    const auto high_to_low {lhs.high << (64 - rhs)};
-    const auto low_shifted {lhs.low >> rhs};
-    const auto low_part {high_to_low | low_shifted};
-
-    return detail::from_bits(static_cast<std::uint64_t>(lhs.signed_high() >> rhs), low_part);
+    return default_rs_impl(lhs, rhs);
 
     #endif
 }
@@ -3631,10 +3661,11 @@ BOOST_INT128_HOST_DEVICE inline int128& int128::operator>>=(const Integer rhs) n
 
 BOOST_INT128_HOST_DEVICE constexpr int128& int128::operator++() noexcept
 {
-    if (++low == UINT64_C(0))
-    {
-        ++high;
-    }
+    // Branch-free carry: Clang keeps a conditional ++high scalar in loops, while
+    // this form vectorizes and still emits add/adc for a single value
+    const auto new_low {low + UINT64_C(1)};
+    high += static_cast<std::uint64_t>(new_low == UINT64_C(0));
+    low = new_low;
 
     return *this;
 }
@@ -3652,10 +3683,10 @@ BOOST_INT128_HOST_DEVICE constexpr int128 int128::operator++(int) noexcept
 
 BOOST_INT128_HOST_DEVICE constexpr int128& int128::operator--() noexcept
 {
-    if (low-- == UINT64_C(0))
-    {
-        --high;
-    }
+    // Branch-free borrow, matching operator++
+    const auto new_low {low - UINT64_C(1)};
+    high -= static_cast<std::uint64_t>(low == UINT64_C(0));
+    low = new_low;
 
     return *this;
 }
@@ -4861,6 +4892,7 @@ class numeric_limits<boost::int128::int128> :
 // [amalgamate] skipped duplicate include of boost/int128/detail/constants.hpp
 // [amalgamate] skipped duplicate include of boost/int128/detail/clz.hpp
 // [amalgamate] skipped duplicate include of boost/int128/detail/common_add.hpp
+// [amalgamate] skipped duplicate include of boost/int128/detail/common_shift.hpp
 // [amalgamate] skipped duplicate include of boost/int128/detail/common_mul.hpp
 // [amalgamate] skipped duplicate include of boost/int128/detail/common_div.hpp
 // [amalgamate] skipped duplicate include of boost/int128/detail/float_conversion.hpp
@@ -6453,34 +6485,22 @@ BOOST_INT128_HOST_DEVICE constexpr uint128 default_ls_impl(const uint128 lhs, co
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
     // undefined behavior, exactly as for the built-in shift operators. In a
     // constant expression the compiler diagnoses it; at runtime it is unspecified.
-    if (rhs == 0)
-    {
-        return lhs;
-    }
-
-    if (rhs == 64)
-    {
-        return {lhs.low, 0};
-    }
-
-    if (rhs > 64)
-    {
-        return {lhs.low << (rhs - 64), 0};
-    }
-
-    return {
-        (lhs.high << rhs) | (lhs.low >> (64 - rhs)),
-        lhs.low << rhs
-    };
+    // Emulate SHLD so every 64-bit shift count stays in 0..63 and loops can vectorize.
+    const auto words {detail::u128_shl_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return {words.high, words.low};
 }
 
 template <typename T>
 BOOST_INT128_HOST_DEVICE uint128 intrinsic_ls_impl(const uint128 lhs, const T rhs) noexcept
 {
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
-    // undefined behavior, exactly as for the built-in shift operators; delegate
-    // straight to the native type so we produce identical results.
-    #ifdef BOOST_INT128_HAS_INT128
+    // undefined behavior, exactly as for the built-in shift operators.
+    #if defined(BOOST_INT128_HAS_VECTORIZABLE_SHIFT)
+
+    const auto words {detail::u128_shl_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return {words.high, words.low};
+
+    #elif defined(BOOST_INT128_HAS_INT128)
 
     #  if defined(__aarch64__)
 
@@ -6509,25 +6529,7 @@ BOOST_INT128_HOST_DEVICE uint128 intrinsic_ls_impl(const uint128 lhs, const T rh
 
     #else
 
-    if (rhs == 0)
-    {
-        return lhs;
-    }
-
-    if (rhs == 64)
-    {
-        return {lhs.low, 0};
-    }
-
-    if (rhs > 64)
-    {
-        return {lhs.low << (rhs - 64), 0};
-    }
-
-    return {
-        (lhs.high << rhs) | (lhs.low >> (64 - rhs)),
-        lhs.low << rhs
-    };
+    return default_ls_impl(lhs, rhs);
 
     #endif
 }
@@ -6660,34 +6662,22 @@ BOOST_INT128_HOST_DEVICE constexpr uint128 default_rs_impl(const uint128 lhs, co
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
     // undefined behavior, exactly as for the built-in shift operators. In a
     // constant expression the compiler diagnoses it; at runtime it is unspecified.
-    if (rhs == 0)
-    {
-        return lhs;
-    }
-
-    if (rhs == 64)
-    {
-        return {0, lhs.high};
-    }
-
-    if (rhs > 64)
-    {
-        return {0, lhs.high >> (rhs - 64)};
-    }
-
-    return {
-        lhs.high >> rhs,
-        (lhs.low >> rhs) | (lhs.high << (64 - rhs))
-    };
+    // Emulate SHRD so every 64-bit shift count stays in 0..63 and loops can vectorize.
+    const auto words {detail::u128_shr_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return {words.high, words.low};
 }
 
 template <typename Integer>
 BOOST_INT128_HOST_DEVICE uint128 intrinsic_rs_impl(const uint128 lhs, const Integer rhs) noexcept
 {
     // A shift by a negative amount or by an amount >= 128 (the operand width) is
-    // undefined behavior, exactly as for the built-in shift operators; delegate
-    // straight to the native type so we produce identical results.
-    #ifdef BOOST_INT128_HAS_INT128
+    // undefined behavior, exactly as for the built-in shift operators.
+    #if defined(BOOST_INT128_HAS_VECTORIZABLE_SHIFT)
+
+    const auto words {detail::u128_shr_words(lhs.high, lhs.low, static_cast<std::uint64_t>(rhs))};
+    return {words.high, words.low};
+
+    #elif defined(BOOST_INT128_HAS_INT128)
 
     #  ifdef __aarch64__
 
@@ -6714,24 +6704,7 @@ BOOST_INT128_HOST_DEVICE uint128 intrinsic_rs_impl(const uint128 lhs, const Inte
 
     #else
 
-    if (rhs == 0)
-    {
-        return lhs;
-    }
-
-    if (rhs == 64)
-    {
-        return {0, lhs.high};
-    }
-
-    if (rhs < 64)
-    {
-        const auto result_low {(lhs.low >> rhs) | (lhs.high << (64 - rhs))};
-        const auto result_high {lhs.high >> rhs};
-        return {result_high, result_low};
-    }
-
-    return {0, lhs.high >> (rhs - 64)};
+    return default_rs_impl(lhs, rhs);
 
     #endif
 }
@@ -6849,10 +6822,11 @@ BOOST_INT128_HOST_DEVICE inline uint128& uint128::operator>>=(Integer rhs) noexc
 
 BOOST_INT128_HOST_DEVICE constexpr uint128& uint128::operator++() noexcept
 {
-    if (++low == UINT64_C(0))
-    {
-        ++high;
-    }
+    // Branch-free carry: Clang keeps a conditional ++high scalar in loops, while
+    // this form vectorizes and still emits add/adc for a single value
+    const auto new_low {low + UINT64_C(1)};
+    high += static_cast<std::uint64_t>(new_low == UINT64_C(0));
+    low = new_low;
 
     return *this;
 }
@@ -6870,10 +6844,10 @@ BOOST_INT128_HOST_DEVICE constexpr uint128 uint128::operator++(int) noexcept
 
 BOOST_INT128_HOST_DEVICE constexpr uint128& uint128::operator--() noexcept
 {
-    if (--low == UINT64_MAX)
-    {
-        --high;
-    }
+    // Branch-free borrow, matching operator++
+    const auto new_low {low - UINT64_C(1)};
+    high -= static_cast<std::uint64_t>(low == UINT64_C(0));
+    low = new_low;
 
     return *this;
 }
