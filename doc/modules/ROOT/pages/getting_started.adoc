@@ -23,9 +23,10 @@ The umbrella header pulls in the two types and every feature that has no externa
 Want to try the library out before going further?
 It is available on https://godbolt.org/z/3q4zce41d[Compiler Explorer].
 
+[#getting_started_b2]
 == B2
 
-Run the following commands to clone the latest version of Boost, prepare the Boost.Build system, and build with pass:[C++14] as the default standard:
+Run the following commands to clone the latest version of Boost, prepare the Boost.Build system, and build:
 
 [source, bash]
 ----
@@ -33,17 +34,38 @@ git clone https://github.com/boostorg/boost
 cd boost
 git submodule update --init
 ./bootstrap
-./b2 cxxstd=14
+./b2
 ----
 
 To install the headers system-wide, run:
 
 [source, bash]
 ----
-sudo ./b2 install cxxstd=14
+sudo ./b2 install
 ----
 
+Optionally, you may specify the language standard used beyond the default used by your compiler.
 The value of `cxxstd` must be at least 14. https://www.boost.org/doc/libs/release/tools/build/doc/html/index.html[See the b2 documentation] under `cxxstd` for all valid values.
+
+NOTE: GCC-5 and Clang-5 both require specifying the language standard as the default to pass:[C++11]
+
+For example with pass:[C++17]:
+
+[source, bash]
+----
+git clone https://github.com/boostorg/boost
+cd boost
+git submodule update --init
+./bootstrap
+./b2 cxxstd=17
+----
+
+and to install the headers system-wide, run:
+
+[source, bash]
+----
+sudo ./b2 install cxxstd=17
+----
 
 == CMake
 
@@ -121,17 +143,37 @@ Because the library is header-only, a single command compiles and runs it. Subst
 .Linux
 [source, bash]
 ----
-g++ -std=c++14 -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
+g++ -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
 ----
 
 .macOS
 [source, bash]
 ----
-clang++ -std=c++14 -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
+clang++ -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
 ----
 
 .Windows
 [source, batch]
 ----
-cl /EHsc /std:c++14 /I C:\path\to\boost hello_world.cpp && hello_world.exe
+cl /EHsc /I C:\path\to\boost hello_world.cpp && hello_world.exe
+----
+
+Optionally, as with xref:getting_started_b2[] you may specify the language standard used:
+
+.Linux
+[source, bash]
+----
+g++ -std=c++17 -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
+----
+
+.macOS
+[source, bash]
+----
+clang++ -std=c++17 -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
+----
+
+.Windows
+[source, batch]
+----
+cl /EHsc /std:c++17 /I C:\path\to\boost hello_world.cpp && hello_world.exe
 ----
