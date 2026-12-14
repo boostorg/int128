@@ -47,7 +47,7 @@ sudo ./b2 install
 Optionally, you may specify the language standard used beyond the default used by your compiler.
 The value of `cxxstd` must be at least 14. https://www.boost.org/doc/libs/release/tools/build/doc/html/index.html[See the b2 documentation] under `cxxstd` for all valid values.
 
-NOTE: GCC-5 and Clang-5 both require specifying the language standard as the default to pass:[C++14] as shown below
+NOTE: GCC-5 and Clang-5 both require specifying the language standard as pass:[C++14] as shown below
 
 For example with pass:[C++14]:
 
