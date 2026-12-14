@@ -47,9 +47,9 @@ sudo ./b2 install
 Optionally, you may specify the language standard used beyond the default used by your compiler.
 The value of `cxxstd` must be at least 14. https://www.boost.org/doc/libs/release/tools/build/doc/html/index.html[See the b2 documentation] under `cxxstd` for all valid values.
 
-NOTE: GCC-5 and Clang-5 both require specifying the language standard as the default to pass:[C++11]
+NOTE: GCC-5 and Clang-5 both require specifying the language standard as the default to pass:[C++14] as shown below
 
-For example with pass:[C++17]:
+For example with pass:[C++14]:
 
 [source, bash]
 ----
@@ -57,14 +57,14 @@ git clone https://github.com/boostorg/boost
 cd boost
 git submodule update --init
 ./bootstrap
-./b2 cxxstd=17
+./b2 cxxstd=14
 ----
 
 and to install the headers system-wide, run:
 
 [source, bash]
 ----
-sudo ./b2 install cxxstd=17
+sudo ./b2 install cxxstd=14
 ----
 
 == CMake
@@ -149,8 +149,9 @@ g++ -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
 .macOS
 [source, bash]
 ----
-clang++ -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
+clang++ -std=c++14 -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
 ----
+NOTE: Xcode provided clang defaults to C++03 so you must always specify a language standard
 
 .Windows
 [source, batch]
@@ -158,22 +159,22 @@ clang++ -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
 cl /EHsc /I C:\path\to\boost hello_world.cpp && hello_world.exe
 ----
 
-Optionally, as with xref:getting_started_b2[] you may specify the language standard used:
+Optionally (or required with GCC5 and Clang-5), as with xref:getting_started_b2[] you may specify the language standard used:
 
 .Linux
 [source, bash]
 ----
-g++ -std=c++17 -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
+g++ -std=c++14 -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
 ----
 
 .macOS
 [source, bash]
 ----
-clang++ -std=c++17 -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
+clang++ -std=c++14 -I /path/to/boost hello_world.cpp -o hello_world && ./hello_world
 ----
 
 .Windows
 [source, batch]
 ----
-cl /EHsc /std:c++17 /I C:\path\to\boost hello_world.cpp && hello_world.exe
+cl /EHsc /std:c++14 /I C:\path\to\boost hello_world.cpp && hello_world.exe
 ----
