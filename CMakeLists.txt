@@ -4,7 +4,7 @@
 
 cmake_minimum_required(VERSION 3.8...3.20)
 
-project(boost_int128 VERSION 1.93.0 LANGUAGES CXX)
+project(boost_int128 VERSION 1.94.0 LANGUAGES CXX)
 
 add_library(boost_int128 INTERFACE)
 
