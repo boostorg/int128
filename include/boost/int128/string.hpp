@@ -16,6 +16,22 @@
 
 namespace boost {
 namespace int128 {
+namespace detail {
+
+// Maps '-' or a decimal digit from the ordinary literal encoding to the
+// wide literal encoding. Those encodings can differ (__STDC_MB_MIGHT_NEQ_WC__).
+constexpr wchar_t widen_decimal_char(const char c) noexcept
+{
+    if (c == '-')
+    {
+        return L'-';
+    }
+
+    // '0'..'9' are contiguous in both the ordinary and wide literal encodings.
+    return static_cast<wchar_t>(L'0' + (c - '0'));
+}
+
+} // namespace detail
 
 template <typename T>
 auto to_string(const T& value) -> std::enable_if_t<(std::is_same<T, int128>::value || std::is_same<T, uint128>::value), std::string>
@@ -29,8 +45,17 @@ template <typename T>
 auto to_wstring(const T& value) -> std::enable_if_t<(std::is_same<T, int128>::value || std::is_same<T, uint128>::value), std::wstring>
 {
     char buffer[detail::mini_to_chars_buffer_size];
-    const auto last {detail::mini_to_chars(buffer, value, 10, false)};
-    return std::wstring{last, buffer + sizeof(buffer) - 1};
+    const auto first {detail::mini_to_chars(buffer, value, 10, false)};
+    const auto last {buffer + sizeof(buffer) - 1};
+
+    wchar_t wide[detail::mini_to_chars_buffer_size];
+    auto out {wide};
+    for (auto it {first}; it != last; ++it, ++out)
+    {
+        *out = detail::widen_decimal_char(*it);
+    }
+
+    return std::wstring{wide, out};
 }
 
 } // namespace int128

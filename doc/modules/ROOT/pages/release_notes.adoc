@@ -12,6 +12,7 @@ https://www.boost.org/LICENSE_1_0.txt
 
 === Fixed
 
+* `to_wstring` maps each character through a wide literal (`L'-'`, `L'0'` through `L'9'`) instead of converting the `char` code unit. The ordinary and wide literal encodings may differ when `__STDC_MB_MIGHT_NEQ_WC__` is defined, and the previous conversion produced the wrong `wchar_t` values on those platforms. Fixes https://github.com/boostorg/int128/issues/543[#543].
 * `operator>>` now sets `failbit` (and zeroes the target) when no digit could be extracted or the value does not fit, so `while (is >> value)` terminates on invalid input as it does for the builtin types.
 Previously the stream reported success and put every character back, which looped forever.
 * `operator>>` with `std::hex` treated a bare leading zero as a base prefix and did not count a consumed `0x` prefix, so `0` left its digit in the stream, `0f` read as 0 instead of 15, and `0x1fz` left `1fz` behind.

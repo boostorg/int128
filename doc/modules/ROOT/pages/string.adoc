@@ -37,6 +37,7 @@ to_wstring(const T& value);
 ----
 
 `to_string` returns a `std::string`, and `to_wstring` returns a `std::wstring`, containing the decimal(base-10) representation of `value`.
+`to_wstring` uses the wide literal encoding, so each digit is `L'0'` through `L'9'` and a negative value begins with `L'-'`.
 These functions may throw `std::bad_alloc` from the constructor of the returned string.
 
 An example of how to use these functions is available xref:examples.adoc#examples_to_string[on the examples page.]
