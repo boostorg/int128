@@ -399,6 +399,17 @@ BOOST_INT128_BUILTIN_CONSTEXPR std::_Signed128 builtin128_and_i(const std::_Sign
 // "SYCL_EXTERNAL" (SYCL), or nothing (host).
 #define BOOST_INT128_HOST_DEVICE BOOST_INT128_CUDA_ENABLED BOOST_INT128_SYCL_ENABLED
 
+#if defined(__cpp_consteval)
+#  if __cpp_consteval >= 201811L && !defined(BOOST_INT128_HAS_GPU_SUPPORT)
+#    define BOOST_INT128_CONSTEVAL consteval
+#    define BOOST_INT128_HAS_CONSTEVAL_LITERALS
+#  endif
+#endif
+
+#ifndef BOOST_INT128_CONSTEVAL
+#  define BOOST_INT128_CONSTEVAL constexpr
+#endif
+
 // C++23 <stdfloat> extended floating-point types each have their own macro that needs to be checked
 #if (__cplusplus > 202002L || (defined(_MSVC_LANG) && _MSVC_LANG > 202002L)) && !defined(BOOST_INT128_HAS_GPU_SUPPORT) && defined(__has_include)
 #  if __has_include(<stdfloat>)

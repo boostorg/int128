@@ -112,3 +112,12 @@ They are most useful for writing code that has to adapt to what the platform pro
 [#host_device]
 - `BOOST_INT128_HOST_DEVICE`: This is defined to `pass:[__host__ __device__]` when compiling for CUDA (`pass:[__CUDACC__]` with `BOOST_INT128_ENABLE_CUDA`), to `SYCL_EXTERNAL` when compiling for SYCL (`BOOST_INT128_ENABLE_SYCL`), and to nothing otherwise.
 The core type operations (constructors, conversion operators, and the comparison, bitwise, arithmetic, and shift operators) and most free functions are annotated with this macro, allowing `int128` and `uint128` to be used in CUDA and SYCL device code. Host-only integrations that depend on host facilities are not annotated: `std::hash`, the iostream operators, the `std::formatter` / pass:[{fmt}] support, and the `core::string_view` overloads of `from_chars`. Under SYCL the `operator long double` conversion is additionally unavailable because the spir64 device target has no `long double`.
+
+[#consteval_literals]
+- `BOOST_INT128_CONSTEVAL`: Expands to `consteval` when the user-defined literal operators are immediate functions, and to `constexpr` otherwise.
+`consteval` requires C++20.
+It is also withheld when `BOOST_INT128_HAS_GPU_SUPPORT` is defined, because an immediate function cannot be invoked from CUDA or SYCL device code.
+The literal operators in xref:literals.adoc[Literals] are declared with this macro.
+
+- `BOOST_INT128_HAS_CONSTEVAL_LITERALS`: Defined exactly when `BOOST_INT128_CONSTEVAL` is `consteval`.
+Test this macro to decide whether a call to a literal operator with a runtime pointer is ill-formed.

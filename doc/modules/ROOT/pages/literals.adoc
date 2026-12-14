@@ -18,21 +18,21 @@ namespace boost {
 namespace int128 {
 namespace literals {
 
-BOOST_INT128_HOST_DEVICE constexpr uint128 operator ""_u128(const char* str) noexcept;
+BOOST_INT128_HOST_DEVICE BOOST_INT128_CONSTEVAL uint128 operator ""_u128(const char* str) noexcept;
 
-BOOST_INT128_HOST_DEVICE constexpr uint128 operator ""_U128(const char* str) noexcept;
+BOOST_INT128_HOST_DEVICE BOOST_INT128_CONSTEVAL uint128 operator ""_U128(const char* str) noexcept;
 
-BOOST_INT128_HOST_DEVICE constexpr uint128 operator ""_u128(const char* str, std::size_t len) noexcept;
+BOOST_INT128_HOST_DEVICE BOOST_INT128_CONSTEVAL uint128 operator ""_u128(const char* str, std::size_t len) noexcept;
 
-BOOST_INT128_HOST_DEVICE constexpr uint128 operator ""_U128(const char* str, std::size_t len) noexcept;
+BOOST_INT128_HOST_DEVICE BOOST_INT128_CONSTEVAL uint128 operator ""_U128(const char* str, std::size_t len) noexcept;
 
-BOOST_INT128_HOST_DEVICE constexpr int128 operator ""_i128(const char* str) noexcept;
+BOOST_INT128_HOST_DEVICE BOOST_INT128_CONSTEVAL int128 operator ""_i128(const char* str) noexcept;
 
-BOOST_INT128_HOST_DEVICE constexpr int128 operator ""_I128(const char* str) noexcept;
+BOOST_INT128_HOST_DEVICE BOOST_INT128_CONSTEVAL int128 operator ""_I128(const char* str) noexcept;
 
-BOOST_INT128_HOST_DEVICE constexpr int128 operator ""_i128(const char* str, std::size_t len) noexcept;
+BOOST_INT128_HOST_DEVICE BOOST_INT128_CONSTEVAL int128 operator ""_i128(const char* str, std::size_t len) noexcept;
 
-BOOST_INT128_HOST_DEVICE constexpr int128 operator ""_I128(const char* str, std::size_t len) noexcept;
+BOOST_INT128_HOST_DEVICE BOOST_INT128_CONSTEVAL int128 operator ""_I128(const char* str, std::size_t len) noexcept;
 
 } // namespace literals
 } // namespace int128
@@ -46,8 +46,12 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator ""_I128(const char* str, std:
 The macros at the end allow you to write out a 128-bit number like you would with say `UINT64_C` without having to add quotes.
 
 The operators are `noexcept`.
-A malformed or out-of-range literal used in a constant expression is a compile-time error.
-One that is only evaluated at run time, for example by calling the string form with a run-time string, has no value to return and terminates the program.
+`BOOST_INT128_CONSTEVAL` is `consteval` when the compiler provides it (C++20 and later) and the translation unit is not a CUDA or SYCL device build, and `constexpr` otherwise.
+See xref:config.adoc#consteval_literals[`BOOST_INT128_CONSTEVAL`].
+A `consteval` operator is an immediate function: the digit sequence is parsed while the program is compiled, and a call whose arguments are not constant expressions is ill-formed.
+Parse a character sequence known only at run time with xref:charconv.adoc#from_chars[`from_chars`].
+A malformed or out-of-range literal is a compile-time error when the operator is `consteval`, and when a `constexpr` operator is used in a constant expression.
+On the dialects where the operator stays `constexpr`, a call evaluated only at run time has no value to return and terminates the program.
 
 == Bases
 
@@ -94,7 +98,8 @@ BOOST_INT128_INT128_C(-0x80000000000000000000000000000000)
 
 An invalid literal is rejected at compile time rather than being silently accepted.
 This includes a value that overflows the target type, a digit that is not valid for the selected base (for example `0b2` or `09`), and an empty magnitude such as `0x`.
-When such a literal is used in a constant expression the parse reaches `BOOST_INT128_UNREACHABLE`, which is not a constant expression and therefore is a hard compile error.
+When the operator is `consteval`, the call is an immediate invocation, so every invalid literal is a hard compile error.
+When the operator is `constexpr`, a use in a constant expression is a hard compile error: the parse reaches `BOOST_INT128_UNREACHABLE`, which is not a constant expression.
 
 NOTE: The minimum `int128` value cannot be written as a negated raw `_i128` literal for the reason given above: its positive magnitude (`2^127^`) exceeds `INT128_MAX`, so the literal is rejected before the unary minus ever applies. Use `BOOST_INT128_INT128_MIN`, one of the string or macro forms shown above, or `(std::numeric_limits<int128>::min)()` instead.
 
@@ -108,13 +113,13 @@ The choice is intentional.
 A 128-bit value cannot be represented by `unsigned long long`, so any literal whose magnitude exceeds 2^64 must go through a string-based parse.
 Providing only the string form means there is a single overload that handles every magnitude uniformly, rather than a numeric form for small values and a string form for large ones with a hard cutoff at 2^64.
 The API is the same regardless of how large the value is.
-The trade-off is that every literal pays the cost of parsing, even when the value would fit in a builtin integer.
-For values smaller than 2^64, prefer the constructor:
+
+Where the operators are `consteval`, that parse happens entirely at compile time, so a literal has no runtime parsing cost.
+Where they stay `constexpr`, a literal that is not used in a constant expression may still be parsed at run time.
+For a value that fits in a builtin integer on those dialects, the constructor avoids the parse:
 
 [source, c++]
 ----
-constexpr uint128 small {42U};            // direct conversion from a builtin
-const auto small_literal {42_U128};         // parses "42" and then constructs
+constexpr uint128 small {42U};       // direct conversion from a builtin
+const auto small_literal {42_U128};  // parsed at compile time where consteval is available
 ----
-
-The two produce the same value, but the constructor avoids the parse and should be used in hot paths or in code where many small constants are constructed.

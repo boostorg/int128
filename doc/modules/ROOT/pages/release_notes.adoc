@@ -10,6 +10,18 @@ https://www.boost.org/LICENSE_1_0.txt
 
 == Unreleased
 
+=== Breaking: user-defined literals are parsed at compile time
+
+Fixes https://github.com/boostorg/int128/issues/544[#544].
+
+The `_u128`, `_U128`, `_i128`, and `_I128` operators are immediate functions when the compiler provides `consteval` and the translation unit is not a CUDA or SYCL device build.
+A literal, including a quoted string literal such as `"123"_u128`, is parsed while the program is compiled and has no runtime parsing cost.
+Calling an operator with a pointer or length that is not a constant expression is ill-formed.
+Parse a character sequence known only at run time with `from_chars`.
+C++14, C++17, and GPU builds keep the previous `constexpr` operators, so a runtime call on those builds still parses at run time and terminates the program when the text is malformed or out of range.
+`BOOST_INT128_CONSTEVAL` selects the keyword, and `BOOST_INT128_HAS_CONSTEVAL_LITERALS` is defined when the operators are `consteval`.
+See xref:literals.adoc[Literals].
+
 === Fixed
 
 * `operator>>` now sets `failbit` (and zeroes the target) when no digit could be extracted or the value does not fit, so `while (is >> value)` terminates on invalid input as it does for the builtin types.
