@@ -53,6 +53,20 @@ BOOST_INT128_INLINE_CONSTEXPR bool is_reduced_integer_v {reduced_integers<Intege
 
 #endif // 128-bit
 
+template <typename TargetType>
+struct is_unsigned_128_target : std::integral_constant<bool, std::is_same<TargetType, uint128>::value
+#if defined(BOOST_INT128_HAS_INT128) || defined(BOOST_INT128_HAS_MSVC_INT128)
+    || std::is_same<TargetType, builtin_u128>::value
+#endif
+> {};
+
+template <typename TargetType>
+struct is_signed_128_target : std::integral_constant<bool, std::is_same<TargetType, int128>::value
+#if defined(BOOST_INT128_HAS_INT128) || defined(BOOST_INT128_HAS_MSVC_INT128)
+    || std::is_same<TargetType, builtin_i128>::value
+#endif
+> {};
+
 } // namespace detail
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr uint128 saturating_add(const uint128 x, const uint128 y) noexcept
@@ -179,58 +193,56 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 saturating_div(con
 #  pragma warning(disable: 4267)
 #endif
 
-BOOST_INT128_EXPORT template <typename TargetType, std::enable_if_t<detail::is_reduced_integer_v<TargetType>, bool> = true>
+// Same unsigned 128-bit range: the value already fits.
+BOOST_INT128_EXPORT template <typename TargetType, std::enable_if_t<detail::is_reduced_integer_v<TargetType> && detail::is_unsigned_128_target<TargetType>::value, bool> = true>
 BOOST_INT128_HOST_DEVICE constexpr TargetType saturating_cast(const uint128 value) noexcept
 {
-    BOOST_INT128_IF_CONSTEXPR (std::is_same<uint128, TargetType>::value)
-    {
-        return static_cast<TargetType>(value);
-    }
-    else
-    {
-        if (value > static_cast<uint128>((std::numeric_limits<TargetType>::max)()))
-        {
-            return (std::numeric_limits<TargetType>::max)();
-        }
+    return static_cast<TargetType>(value);
+}
 
-        return static_cast<TargetType>(value);
+BOOST_INT128_EXPORT template <typename TargetType, std::enable_if_t<detail::is_reduced_integer_v<TargetType> && !detail::is_unsigned_128_target<TargetType>::value, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr TargetType saturating_cast(const uint128 value) noexcept
+{
+    if (value > static_cast<uint128>((std::numeric_limits<TargetType>::max)()))
+    {
+        return (std::numeric_limits<TargetType>::max)();
     }
+
+    return static_cast<TargetType>(value);
+}
+
+// Same signed 128-bit range: the value already fits.
+BOOST_INT128_EXPORT template <typename TargetType, std::enable_if_t<detail::is_reduced_integer_v<TargetType> && detail::is_signed_128_target<TargetType>::value, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr TargetType saturating_cast(const int128 value) noexcept
+{
+    return static_cast<TargetType>(value);
+}
+
+// Every non-negative int128 fits in an unsigned 128-bit target. Negatives saturate to zero.
+BOOST_INT128_EXPORT template <typename TargetType, std::enable_if_t<detail::is_reduced_integer_v<TargetType> && detail::is_unsigned_128_target<TargetType>::value, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr TargetType saturating_cast(const int128 value) noexcept
+{
+    return value < 0 ? static_cast<TargetType>(0) : static_cast<TargetType>(value);
+}
+
+BOOST_INT128_EXPORT template <typename TargetType, std::enable_if_t<detail::is_reduced_integer_v<TargetType> && !detail::is_signed_128_target<TargetType>::value && !detail::is_unsigned_128_target<TargetType>::value, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr TargetType saturating_cast(const int128 value) noexcept
+{
+    if (value > static_cast<int128>((std::numeric_limits<TargetType>::max)()))
+    {
+        return (std::numeric_limits<TargetType>::max)();
+    }
+    else if (value < static_cast<int128>((std::numeric_limits<TargetType>::min)()))
+    {
+        return (std::numeric_limits<TargetType>::min)();
+    }
+
+    return static_cast<TargetType>(value);
 }
 
 #ifdef _MSC_VER
 #  pragma warning(pop)
 #endif
-
-BOOST_INT128_EXPORT template <typename TargetType, std::enable_if_t<detail::is_reduced_integer_v<TargetType>, bool> = true>
-BOOST_INT128_HOST_DEVICE constexpr TargetType saturating_cast(const int128 value) noexcept
-{
-    BOOST_INT128_IF_CONSTEXPR (std::is_same<int128, TargetType>::value)
-    {
-        return static_cast<TargetType>(value);
-    }
-    #if defined(BOOST_INT128_HAS_INT128) || defined(BOOST_INT128_HAS_MSVC_INT128)
-    else BOOST_INT128_IF_CONSTEXPR (std::is_same<uint128, TargetType>::value || std::is_same<detail::builtin_u128, TargetType>::value)
-    #else
-    else BOOST_INT128_IF_CONSTEXPR (std::is_same<uint128, TargetType>::value)
-    #endif
-    {
-        // We can't possibly have overflow in this case
-        return value < 0 ? static_cast<TargetType>(0) : static_cast<TargetType>(value);
-    }
-    else
-    {
-        if (value > static_cast<int128>((std::numeric_limits<TargetType>::max)()))
-        {
-            return (std::numeric_limits<TargetType>::max)();
-        }
-        else if (value < static_cast<int128>((std::numeric_limits<TargetType>::min)()))
-        {
-            return (std::numeric_limits<TargetType>::min)();
-        }
-
-        return static_cast<TargetType>(value);
-    }
-}
 
 namespace detail {
 

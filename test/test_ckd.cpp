@@ -384,6 +384,72 @@ constexpr auto u_max {(std::numeric_limits<uint128>::max)()};
 constexpr auto i_max {(std::numeric_limits<int128>::max)()};
 constexpr auto i_min {(std::numeric_limits<int128>::min)()};
 
+void test_trivial_ranges()
+{
+    using boost::int128::detail::ckd_add_never_overflows;
+    using boost::int128::detail::ckd_sub_never_overflows;
+    using boost::int128::detail::ckd_mul_never_overflows;
+    using boost::int128::detail::ckd_fast_signed_same;
+    using boost::int128::detail::ckd_fast_unsigned_same;
+    using boost::int128::detail::ckd_route;
+
+    static_assert(ckd_add_never_overflows<int128, std::int64_t, std::int64_t>::value, "");
+    static_assert(!ckd_add_never_overflows<int128, int128, int128>::value, "");
+    static_assert(ckd_add_never_overflows<int128, std::uint64_t, std::uint64_t>::value, "");
+    static_assert(!ckd_add_never_overflows<std::int64_t, std::uint64_t, std::uint64_t>::value, "");
+
+    static_assert(ckd_sub_never_overflows<int128, std::uint64_t, std::uint64_t>::value, "");
+    static_assert(!ckd_sub_never_overflows<uint128, std::uint64_t, std::uint64_t>::value, "");
+    static_assert(!ckd_sub_never_overflows<std::int64_t, std::uint64_t, std::uint64_t>::value, "");
+    static_assert(ckd_sub_never_overflows<int128, std::int64_t, std::int64_t>::value, "");
+
+    static_assert(ckd_mul_never_overflows<uint128, std::uint64_t, std::uint64_t>::value, "");
+    static_assert(!ckd_mul_never_overflows<int128, std::uint64_t, std::uint64_t>::value, "");
+    static_assert(ckd_mul_never_overflows<int128, std::int64_t, std::int64_t>::value, "");
+    static_assert(ckd_mul_never_overflows<std::int64_t, std::int32_t, std::int32_t>::value, "");
+    static_assert(!ckd_mul_never_overflows<std::int64_t, std::uint32_t, std::uint32_t>::value, "");
+    static_assert(ckd_mul_never_overflows<std::uint64_t, std::uint32_t, std::uint32_t>::value, "");
+
+    static_assert(ckd_route<int128, int128, int128, false>::value == static_cast<int>(ckd_fast_signed_same), "");
+    static_assert(ckd_route<uint128, uint128, uint128, false>::value == static_cast<int>(ckd_fast_unsigned_same), "");
+
+    int128 i {0};
+    const auto i64_min {(std::numeric_limits<std::int64_t>::min)()};
+    const auto i64_max {(std::numeric_limits<std::int64_t>::max)()};
+    const auto u64_max {(std::numeric_limits<std::uint64_t>::max)()};
+
+    // -2^63 + -2^63 = -2^64
+    BOOST_TEST_EQ(ckd_add(&i, i64_min, i64_min), false);
+    BOOST_TEST((i == int128{-1, 0U}));
+
+    // -2^63 - (2^63 - 1) = -2^64 + 1
+    BOOST_TEST_EQ(ckd_sub(&i, i64_min, i64_max), false);
+    BOOST_TEST((i == int128{-1, 1U}));
+
+    // (-2^63)^2 = 2^126
+    BOOST_TEST_EQ(ckd_mul(&i, i64_min, i64_min), false);
+    BOOST_TEST((i == int128{std::int64_t{1} << 62, 0U}));
+
+    // (2^64 - 1)^2 fits in uint128 and not in int128
+    uint128 u {0};
+    BOOST_TEST_EQ(ckd_mul(&u, u64_max, u64_max), false);
+    BOOST_TEST(u == (u_max - uint128{2U, 0U}) + uint128{2U});
+    BOOST_TEST_EQ(ckd_mul(&i, u64_max, u64_max), true);
+
+    // (2^64 - 1) + (2^64 - 1) = 2^65 - 2
+    BOOST_TEST_EQ(ckd_add(&u, u64_max, u64_max), false);
+    BOOST_TEST((u == uint128{1U, u64_max - 1U}));
+
+    std::int64_t i64 {0};
+    BOOST_TEST_EQ(ckd_mul(&i64, (std::numeric_limits<std::int32_t>::min)(), (std::numeric_limits<std::int32_t>::min)()), false);
+    BOOST_TEST_EQ(i64, std::int64_t{1} << 62);
+
+    std::uint64_t u64 {0};
+    const auto u32_max {(std::numeric_limits<std::uint32_t>::max)()};
+    BOOST_TEST_EQ(ckd_mul(&u64, u32_max, u32_max), false);
+    BOOST_TEST_EQ(ckd_mul(&i64, u32_max, u32_max), true);
+}
+
 void test_add_edges()
 {
     uint128 u {0};
@@ -549,6 +615,7 @@ int main()
 {
     test_standard_oracle();
     test_native_oracle();
+    test_trivial_ranges();
     test_add_edges();
     test_sub_edges();
     test_mul_edges();
