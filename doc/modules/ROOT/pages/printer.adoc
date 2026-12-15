@@ -61,6 +61,7 @@ Copy `int128.natvis` to your per-user Visualizers directory:
 [source]
 ----
 %USERPROFILE%\Documents\Visual Studio 2022\Visualizers\
+%USERPROFILE%\Documents\Visual Studio 18\Visualizers\
 ----
 
 Replace `2022` with your Visual Studio version.
@@ -94,7 +95,7 @@ Larger values are displayed as a synthesized hexadecimal value with a `'` digit 
 
 | `uint128`
 | `uint128_max`
-| `0xFFFFFFFFFFFFFFFF'FFFFFFFFFFFFFFFF`
+| `0xffffffffffffffff'ffffffffffffffff`
 
 | `int128`
 | `42`
