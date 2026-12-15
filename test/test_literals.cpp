@@ -20,6 +20,16 @@ import boost.int128;
 #include <limits>
 #include <string>
 
+// Module consumers do not receive the library macros, and the module is only built as host C++20 or later,
+// so there the operators are consteval exactly when the compiler provides consteval.
+#if defined(BOOST_INT128_HAS_CONSTEVAL_LITERALS)
+#  define BOOST_INT128_TEST_CONSTEVAL_LITERALS
+#elif defined(BOOST_INT128_BUILD_MODULE) && defined(__cpp_consteval)
+#  if __cpp_consteval >= 201811L
+#    define BOOST_INT128_TEST_CONSTEVAL_LITERALS
+#  endif
+#endif
+
 using namespace boost::int128::literals;
 
 void test_u128_literals()
@@ -189,7 +199,7 @@ void test_noexcept_contract()
     static_assert(noexcept(boost::int128::literals::operator ""_u128("0", 1U)), "literal operators are noexcept");
     static_assert(noexcept(boost::int128::literals::operator ""_i128("0", 1U)), "literal operators are noexcept");
 
-#ifdef BOOST_INT128_HAS_CONSTEVAL_LITERALS
+#ifdef BOOST_INT128_TEST_CONSTEVAL_LITERALS
 
     static_assert("340282366920938463463374607431768211455"_u128
                       == std::numeric_limits<boost::int128::uint128>::max(),
