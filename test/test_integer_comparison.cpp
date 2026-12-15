@@ -410,6 +410,10 @@ void test_builtin_128()
     BOOST_TEST(boost::int128::in_range<uint128>(bu_max));
     BOOST_TEST(boost::int128::cmp_less(static_cast<builtin_i128>(-2), static_cast<builtin_i128>(-1)));
     BOOST_TEST(boost::int128::cmp_equal(bu_max, bu_max));
+    BOOST_TEST(boost::int128::cmp_equal(static_cast<builtin_i128>(-7), static_cast<builtin_i128>(-7)));
+    BOOST_TEST(boost::int128::cmp_not_equal(static_cast<builtin_i128>(-7), static_cast<builtin_i128>(7)));
+    BOOST_TEST(boost::int128::cmp_less(static_cast<builtin_u128>(1), bu_max));
+    BOOST_TEST(boost::int128::cmp_greater_equal(bu_max, bu_max));
 }
 
 #endif // builtin 128-bit types

@@ -899,16 +899,34 @@ struct in_range_is_trivial
 template <typename R, typename T>
 BOOST_INT128_INLINE_CONSTEXPR bool in_range_is_trivial_v = in_range_is_trivial<R, T>::value;
 
+// Identical types compare with their own operators. MSVC's std::_Signed128 and std::_Unsigned128
+// are excluded: std::_Base128's operators are ambiguous with the library's mixed overloads.
+template <typename T, typename U>
+struct comparison_uses_own_operator : std::is_same<T, U> {};
+
+#ifdef BOOST_INT128_HAS_MSVC_INT128
+
+template <>
+struct comparison_uses_own_operator<builtin_i128, builtin_i128> : std::false_type {};
+
+template <>
+struct comparison_uses_own_operator<builtin_u128, builtin_u128> : std::false_type {};
+
+#endif
+
+template <typename T, typename U>
+BOOST_INT128_INLINE_CONSTEXPR bool comparison_uses_own_operator_v = comparison_uses_own_operator<T, U>::value;
+
 // Identical type: operator== is already mathematical equality.
-template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && std::is_same<T, U>::value, bool> = true>
+template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && comparison_uses_own_operator_v<T, U>, bool> = true>
 BOOST_INT128_HOST_DEVICE constexpr bool cmp_equal_impl(const T lhs, const U rhs) noexcept
 {
     return lhs == rhs;
 }
 
-// Same signedness, different types. Compare the canonical values so a builtin
+// Same signedness otherwise. Compare the canonical values so a builtin
 // 128-bit operand and the library type share one operator.
-template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && !std::is_same<T, U>::value, bool> = true>
+template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && !comparison_uses_own_operator_v<T, U>, bool> = true>
 BOOST_INT128_HOST_DEVICE constexpr bool cmp_equal_impl(const T lhs, const U rhs) noexcept
 {
     return canonical_comparison_operand(lhs) == canonical_comparison_operand(rhs);
@@ -925,15 +943,15 @@ BOOST_INT128_HOST_DEVICE constexpr bool cmp_equal_impl(const T lhs, const U rhs)
 }
 
 // Identical type: operator< is already the mathematical order.
-template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && std::is_same<T, U>::value, bool> = true>
+template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && comparison_uses_own_operator_v<T, U>, bool> = true>
 BOOST_INT128_HOST_DEVICE constexpr bool cmp_less_impl(const T lhs, const U rhs) noexcept
 {
     return lhs < rhs;
 }
 
-// Same signedness, different types. Compare the canonical values so a builtin
+// Same signedness otherwise. Compare the canonical values so a builtin
 // 128-bit operand and the library type share one operator.
-template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && !std::is_same<T, U>::value, bool> = true>
+template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && !comparison_uses_own_operator_v<T, U>, bool> = true>
 BOOST_INT128_HOST_DEVICE constexpr bool cmp_less_impl(const T lhs, const U rhs) noexcept
 {
     return canonical_comparison_operand(lhs) < canonical_comparison_operand(rhs);
