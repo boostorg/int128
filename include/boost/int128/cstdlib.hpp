@@ -29,14 +29,7 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr u128div_t div(const uint1
         BOOST_INT128_UNREACHABLE;
     }
 
-    #ifdef BOOST_INT128_OPTIMIZE_FOR_SIZE
-
-    std::uint64_t q[2] {0U, 0U};
-    std::uint64_t r[2] {0U, 0U};
-    detail::compact_divmod<false>(x, y, q, r);
-    return u128div_t{uint128{q[1], q[0]}, uint128{r[1], r[0]}};
-
-    #else
+    BOOST_INT128_SIZE_RETURN(x, detail::size_div_result<u128div_t, false>(x, y))
 
     if (x < y)
     {
@@ -61,8 +54,6 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr u128div_t div(const uint1
             return res;
         }
     }
-
-    #endif // BOOST_INT128_OPTIMIZE_FOR_SIZE
 }
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr i128div_t div(const int128 x, const int128 y) noexcept
@@ -72,14 +63,7 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr i128div_t div(const int12
         BOOST_INT128_UNREACHABLE;
     }
 
-    #ifdef BOOST_INT128_OPTIMIZE_FOR_SIZE
-
-    std::uint64_t q[2] {0U, 0U};
-    std::uint64_t r[2] {0U, 0U};
-    detail::compact_divmod<true>(x, y, q, r);
-    return i128div_t{int128{static_cast<std::int64_t>(q[1]), q[0]}, int128{static_cast<std::int64_t>(r[1]), r[0]}};
-
-    #else
+    BOOST_INT128_SIZE_RETURN(x, detail::size_div_result<i128div_t, true>(x, y))
 
     // Explicit types: nvcc 12.8 drops the cast from `const auto x {static_cast<T>(e)}`
     const uint128 abs_lhs {static_cast<uint128>(abs(x))};
@@ -113,8 +97,6 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr i128div_t div(const int12
     res.rem = negative_rem ? -res.rem : res.rem;
 
     return res;
-
-    #endif // BOOST_INT128_OPTIMIZE_FOR_SIZE
 }
 
 } // namespace int128

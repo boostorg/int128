@@ -4,9 +4,9 @@
 #
 # Builds the library for 8-bit AVR with avr-gcc, where int is 16 bits and all 32-bit and 64-bit
 # arithmetic is emulated in software. avr-gcc ships no C++ standard library, so the headers come
-# from avr-libstdcpp. One job links test/avr/code_size.cpp for a 16 KB part and
-# test/avr/code_size_division.cpp for an 8 KB part to catch code size regressions; the other runs
-# test/avr/test_avr.cpp under simavr and checks every result it prints.
+# from avr-libstdcpp. One job links test/avr/code_size.cpp and test/avr/code_size_division.cpp for
+# an 8 KB part to catch code size regressions; the other runs test/avr/test_avr.cpp under simavr and
+# checks every result it prints.
 # See https://github.com/boostorg/int128/issues/554
 
 name: avr
@@ -50,9 +50,9 @@ jobs:
           git clone https://github.com/modm-io/avr-libstdcpp.git ../avr-libstdcpp
           git -C ../avr-libstdcpp checkout "$AVR_LIBSTDCPP_COMMIT"
 
-      - name: Link every operation for ATmega168 (16 KB flash)
+      - name: Link every operation for ATmega88PA (8 KB flash)
         run: |
-          avr-g++ -std=c++17 -mmcu=atmega168 $AVR_FLAGS -Wl,--print-memory-usage -I../avr-libstdcpp/include -Iinclude test/avr/code_size.cpp -o code_size.elf
+          avr-g++ -std=c++17 -mmcu=atmega88pa $AVR_FLAGS -Wl,--print-memory-usage -I../avr-libstdcpp/include -Iinclude test/avr/code_size.cpp -o code_size.elf
           avr-size code_size.elf
 
       - name: Link every division for ATmega88PA (8 KB flash)

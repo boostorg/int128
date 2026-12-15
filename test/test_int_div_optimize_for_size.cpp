@@ -2,8 +2,8 @@
 // Distributed under the Boost Software License, Version 1.0.
 // https://www.boost.org/LICENSE_1_0.txt
 
-// Runs test_int_div.cpp through the compact division selected by BOOST_INT128_OPTIMIZE_FOR_SIZE,
-// which is the default on AVR, so that it is checked on every host against the builtin types.
+// Runs test_int_div.cpp through the compact routines selected by BOOST_INT128_OPTIMIZE_FOR_SIZE,
+// which is the default on AVR, so that they are checked on every host.
 
 #define BOOST_INT128_OPTIMIZE_FOR_SIZE
 #include "test_int_div.cpp"

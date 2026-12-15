@@ -213,6 +213,12 @@ BOOST_INT128_BUILTIN_CONSTEXPR std::_Signed128 builtin128_and_i(const std::_Sign
 #  define BOOST_INT128_OPTIMIZE_FOR_SIZE
 #endif
 
+// The compact routines work on the bytes of the objects at run time, which needs little-endian
+// storage and a way to recognize constant evaluation. Constant evaluation keeps the default code.
+#if defined(BOOST_INT128_OPTIMIZE_FOR_SIZE) && BOOST_INT128_ENDIAN_LITTLE_BYTE && !defined(BOOST_INT128_NO_CONSTEVAL_DETECTION)
+#  define BOOST_INT128_SIZE_CORES
+#endif
+
 // MinGW defines the MSVC platform macros (_M_AMD64, _M_IX86, _M_ARM64) for source
 // compatibility, but it provides the GNU intrinsics rather than the MSVC ones. Every
 // guard selecting an MSVC-only intrinsic (__shiftleft128, _umul128, __umulh, _BitScan*,

@@ -41,14 +41,14 @@ All 10 compound assignment operators (`pass:[|=]`, `pass:[&=]`, `pass:[^=]`, `pa
 * `operator<<` ignored `std::setw`/`std::setfill` entirely; the requested width was never consumed and no padding was ever written. `std::left`, `std::right`, and `std::internal` are now honored exactly as they are for the built-in integer types, with `std::internal` placing the fill between the sign/base-prefix and the digits (`pass:[std::setw(12) << std::internal << std::hex << std::showbase << int128{-255}]` now prints `"-0x       ff"`, not the unpadded `"-0xff"` it printed before). `std::showpos` now also prints a leading `+` for a non-negative `int128` in decimal, matching the built-in signed types.
 * The quoted-string and macro forms of an `int128` literal (`"-170141183460469231731687303715884105728"_i128`, `BOOST_INT128_INT128_C(-170141183460469231731687303715884105728)`, and the equivalent hex spellings) now correctly parse to `BOOST_INT128_INT128_MIN`. These forms range-check the *signed* value directly (a magnitude up to `2^127^` is allowed when the sign is negative), unlike a raw unquoted `_i128` literal, which never sees the sign at all (`-X_i128` is unary minus applied to `X_i128`) and so can never reach `MIN` this way, exactly as int256's `_i256` already documents.
 
-=== Code size: division on AVR
+=== Code size on AVR
 
 Fixes https://github.com/boostorg/int128/issues/554[#554].
 
-* On 8-bit AVR, where 64-bit arithmetic is emulated in software, a single signed division took about 14.5 KB of flash with avr-gcc 14 and `-Os`, and a program using signed and unsigned division and remainder did not fit an 8 KB part.
-The new `BOOST_INT128_OPTIMIZE_FOR_SIZE` macro sends every division and remainder through one shared routine of about 600 bytes, which brings that program from about 52 KB to about 3 KB.
+* On 8-bit AVR, where 64-bit arithmetic is emulated in software, the operators were inlined word-based code costing hundreds of bytes to kilobytes of flash per use with avr-gcc 14 and `-Os`: a single signed division took about 14.5 KB, and a program using every common operation on both types needed about 63 KB.
+The new `BOOST_INT128_OPTIMIZE_FOR_SIZE` macro sends arithmetic, shifts, comparisons, increment, decrement, negation and `abs` through shared out-of-line routines at run time, and computes bitwise operations and comparisons with builtin integers on 32-bit words, which brings that program to about 7 KB, small enough for an 8 KB part.
 It is defined automatically on AVR and can be turned off with `BOOST_INT128_NO_OPTIMIZE_FOR_SIZE`; see xref:config.adoc#optimize_for_size[Configuration Macros].
-* A new `avr` workflow builds the library with avr-gcc, runs it under simavr, and checks that division still fits an 8 KB part and the common operations a 16 KB part.
+* A new `avr` workflow builds the library with avr-gcc, runs it under simavr, and checks that the common operations still fit an 8 KB part.
 
 === Performance: vectorizable addition and subtraction, branch-free negation
 

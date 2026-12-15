@@ -54,7 +54,7 @@ void put_word(const std::uint64_t word)
     }
 }
 
-void put_value(const uint128 value)
+void put_value(const uint128& value)
 {
     put_word(value.high);
     put_word(value.low);
@@ -74,7 +74,7 @@ void put_decimal(unsigned value)
 
 unsigned line_count {};
 
-void emit(const char* op, const uint128 lhs, const uint128 rhs, const uint128 result)
+void emit(const char* op, const uint128& lhs, const uint128& rhs, const uint128& result)
 {
     put_string(op);
     put_char(' ');
@@ -137,6 +137,17 @@ uint128 random_operand()
 
     return value;
 }
+
+// Bit 0 to 5 hold the results of <, <=, >, >=, == and !=
+template <typename L, typename R>
+uint128 relations(const L& lhs, const R& rhs)
+{
+    const auto mask {static_cast<unsigned>(lhs < rhs) | (static_cast<unsigned>(lhs <= rhs) << 1U) |
+                     (static_cast<unsigned>(lhs > rhs) << 2U) | (static_cast<unsigned>(lhs >= rhs) << 3U) |
+                     (static_cast<unsigned>(lhs == rhs) << 4U) | (static_cast<unsigned>(lhs != rhs) << 5U)};
+    return uint128{0U, mask};
+}
+
 
 void run_case(const uint128 a, const uint128 b)
 {
@@ -202,6 +213,142 @@ void run_case(const uint128 a, const uint128 b)
         emit("sdiv", signed_narrow_u128, b, static_cast<uint128>(signed_narrow / sb));
         emit("smod", signed_narrow_u128, b, static_cast<uint128>(signed_narrow % sb));
     }
+
+    // All six relations, in one line each, for the same types and for built-in integer operands
+    emit("ucmp", a, b, relations(a, b));
+    emit("scmp", a, b, relations(sa, sb));
+    emit("ucmp_u32", a, narrow_u128, relations(a, narrow));
+    emit("ucmp_u32_l", narrow_u128, b, relations(narrow, b));
+    emit("ucmp_i32", a, signed_narrow_u128, relations(a, signed_narrow));
+    emit("ucmp_i32_l", signed_narrow_u128, b, relations(signed_narrow, b));
+    emit("scmp_u32", a, narrow_u128, relations(sa, narrow));
+    emit("scmp_u32_l", narrow_u128, b, relations(narrow, sb));
+    emit("scmp_i32", a, signed_narrow_u128, relations(sa, signed_narrow));
+    emit("scmp_i32_l", signed_narrow_u128, b, relations(signed_narrow, sb));
+
+    // Bitwise operators and negation
+    emit("and", a, b, a & b);
+    emit("or", a, b, a | b);
+    emit("xor", a, b, a ^ b);
+    emit("not", a, b, ~a);
+    emit("sand", a, b, static_cast<uint128>(sa & sb));
+    emit("sor", a, b, static_cast<uint128>(sa | sb));
+    emit("sxor", a, b, static_cast<uint128>(sa ^ sb));
+    emit("snot", a, b, static_cast<uint128>(~sa));
+    emit("uneg", a, b, -a);
+    emit("sneg", a, b, static_cast<uint128>(-sa));
+    emit("sabs", a, b, static_cast<uint128>(abs(sa)));
+
+    // Increment and decrement, where the post forms report both the returned and the stored value
+    auto u {a};
+    auto s {sa};
+    emit("uinc", a, b, ++u);
+    emit("udec", a, b, --u);
+    emit("uinc_post", a, b, u++);
+    emit("uinc_post_val", a, b, u);
+    emit("udec_post", a, b, u--);
+    emit("udec_post_val", a, b, u);
+    emit("sinc", a, b, static_cast<uint128>(++s));
+    emit("sdec", a, b, static_cast<uint128>(--s));
+    emit("sinc_post", a, b, static_cast<uint128>(s++));
+    emit("sinc_post_val", a, b, static_cast<uint128>(s));
+    emit("sdec_post", a, b, static_cast<uint128>(s--));
+    emit("sdec_post_val", a, b, static_cast<uint128>(s));
+
+    // Every compound assignment, for the unsigned type and then the signed type
+    auto c {a};
+    c += b;
+    emit("uadd_assign", a, b, c);
+    c = a;
+    c -= b;
+    emit("usub_assign", a, b, c);
+    c = a;
+    c *= b;
+    emit("umul_assign", a, b, c);
+    c = a;
+    c &= b;
+    emit("uand_assign", a, b, c);
+    c = a;
+    c |= b;
+    emit("uor_assign", a, b, c);
+    c = a;
+    c ^= b;
+    emit("uxor_assign", a, b, c);
+    c = a;
+    c <<= amount;
+    emit("ushl_assign", a, b, c);
+    c = a;
+    c >>= amount;
+    emit("ushr_assign", a, b, c);
+    if (b != 0U)
+    {
+        c = a;
+        c /= b;
+        emit("udiv_assign", a, b, c);
+        c = a;
+        c %= b;
+        emit("umod_assign", a, b, c);
+    }
+
+    auto t {sa};
+    t += sb;
+    emit("sadd_assign", a, b, static_cast<uint128>(t));
+    t = sa;
+    t -= sb;
+    emit("ssub_assign", a, b, static_cast<uint128>(t));
+    t = sa;
+    t *= sb;
+    emit("smul_assign", a, b, static_cast<uint128>(t));
+    t = sa;
+    t &= sb;
+    emit("sand_assign", a, b, static_cast<uint128>(t));
+    t = sa;
+    t |= sb;
+    emit("sor_assign", a, b, static_cast<uint128>(t));
+    t = sa;
+    t ^= sb;
+    emit("sxor_assign", a, b, static_cast<uint128>(t));
+    t = sa;
+    t <<= amount;
+    emit("sshl_assign", a, b, static_cast<uint128>(t));
+    t = sa;
+    t >>= amount;
+    emit("sshr_assign", a, b, static_cast<uint128>(t));
+    if (b != 0U && !overflows)
+    {
+        t = sa;
+        t /= sb;
+        emit("sdiv_assign", a, b, static_cast<uint128>(t));
+        t = sa;
+        t %= sb;
+        emit("smod_assign", a, b, static_cast<uint128>(t));
+    }
+
+    // Compound assignment and multiplication with built-in integer operands
+    c = a;
+    c *= narrow;
+    emit("umul_assign", a, narrow_u128, c);
+    c = a;
+    c *= signed_narrow;
+    emit("umul_assign", a, signed_narrow_u128, c);
+    c = a;
+    c <<= static_cast<std::uint8_t>(amount);
+    emit("ushl_assign", a, b, c);
+    c = a;
+    c >>= static_cast<std::uint8_t>(amount);
+    emit("ushr_assign", a, b, c);
+    emit("umul", narrow_u128, b, narrow * b);
+    emit("umul", signed_narrow_u128, b, signed_narrow * b);
+    emit("umul", a, signed_narrow_u128, a * signed_narrow);
+    emit("smul", a, narrow_u128, static_cast<uint128>(sa * narrow));
+    emit("smul", a, signed_narrow_u128, static_cast<uint128>(sa * signed_narrow));
+    emit("smul", narrow_u128, b, static_cast<uint128>(narrow * sb));
+    emit("smul", signed_narrow_u128, b, static_cast<uint128>(signed_narrow * sb));
+    emit("ushl", a, b, a << static_cast<std::uint32_t>(amount));
+    emit("ushr", a, b, a >> static_cast<std::uint8_t>(amount));
+    emit("sshl", a, b, static_cast<uint128>(sa << amount));
+    emit("sshl", a, b, static_cast<uint128>(sa << static_cast<std::int64_t>(amount)));
+    emit("sar", a, b, static_cast<uint128>(sa >> static_cast<std::uint32_t>(amount)));
 }
 
 } // namespace

@@ -58,10 +58,19 @@ The definition must precede the first library header, otherwise the builtin path
 
 [#optimize_for_size]
 - `BOOST_INT128_OPTIMIZE_FOR_SIZE`: Favors code size over speed.
-Every division and remainder (`/`, `%`, `/=`, `%=` and `div`, signed and unsigned) then goes through one shared routine that computes a quotient bit per step, instead of the word-based algorithms that are otherwise inlined at each call site.
+At run time, `+`, `-`, `*`, `/`, `%`, `<<`, `>>`, their compound assignments, `div`, the comparisons between two 128-bit values, `++`, `--`, unary minus and `abs` then call shared out-of-line routines that work on the bytes of their operands, instead of the word-based code that is otherwise inlined at every use.
+Constant evaluation is unaffected.
+Bitwise operations and comparisons with builtin integers stay inline, but work on 32-bit words, which avr-gcc compiles far more compactly than the two 64-bit members.
+In this mode the 128-bit by 128-bit operators take their operands by `const` reference rather than by value.
++
 This macro is defined automatically when compiling for 8-bit AVR (`pass:[__AVR__]`), where 64-bit arithmetic is emulated in software.
-There, with avr-gcc 14 and `-Os`, a signed `int128` division takes about 0.9 KB of flash instead of 14.5 KB, and a program using signed and unsigned division and remainder takes about 3 KB instead of about 52 KB.
-The routine is slower than the default code (2 to 6 times in our AVR measurements), and it may help on other targets without a hardware divider as well.
+There, with avr-gcc 14 and `-Os`, a program using all of those operations on both types takes about 7 KB of flash instead of about 63 KB, and one using only division and remainder about 1.9 KB instead of about 52 KB.
+Division is 2 to 3.5 times slower than the default code in our AVR measurements, and addition, multiplication, shifts and negation 1.4 to 3 times slower.
+`++`, `abs`, bitwise operations and comparisons with builtin integers are as fast or faster, and comparisons between two 128-bit values are faster when the operands differ in their high bytes but slower when they are equal or nearly so.
++
+The routines need little-endian storage and a compiler that can tell constant evaluation apart (GCC 9, Clang 9, MSVC 19.25 or later); elsewhere the macro has no effect.
+It may help on other targets without a hardware divider as well.
+Define it the same way in every translation unit of a program, since it changes the signatures and the inline bodies of the operators.
 +
 [source, c++]
 ----
@@ -70,7 +79,7 @@ The routine is slower than the default code (2 to 6 times in our AVR measurement
 ----
 
 [#no_optimize_for_size]
-- `BOOST_INT128_NO_OPTIMIZE_FOR_SIZE`: Keeps the default division on AVR, where `BOOST_INT128_OPTIMIZE_FOR_SIZE` would otherwise be defined automatically.
+- `BOOST_INT128_NO_OPTIMIZE_FOR_SIZE`: Keeps the default code on AVR, where `BOOST_INT128_OPTIMIZE_FOR_SIZE` would otherwise be defined automatically.
 
 [#disable_exceptions]
 - `BOOST_INT128_DISABLE_EXCEPTIONS`: Allows exceptions to be disabled.
