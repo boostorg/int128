@@ -20,6 +20,16 @@ import boost.int128;
 #include <limits>
 #include <string>
 
+// Module consumers do not receive the library macros, and the module is only built as host C++20 or later,
+// so there the operators are consteval exactly when the compiler provides consteval.
+#if defined(BOOST_INT128_HAS_CONSTEVAL_LITERALS)
+#  define BOOST_INT128_TEST_CONSTEVAL_LITERALS
+#elif defined(BOOST_INT128_BUILD_MODULE) && defined(__cpp_consteval)
+#  if __cpp_consteval >= 201811L
+#    define BOOST_INT128_TEST_CONSTEVAL_LITERALS
+#  endif
+#endif
+
 using namespace boost::int128::literals;
 
 void test_u128_literals()
@@ -175,9 +185,11 @@ void test_i128_base_prefixes()
     #endif
 }
 
-// The literal operators are noexcept: a malformed or out-of-range literal is a compile-time
-// error in a constant expression (compile_tests pin that) and terminates at run time. A
-// value that fits still parses at run time through the string form.
+// The literal operators are noexcept. A malformed or out-of-range literal is a compile-time
+// error in a constant expression (compile_tests pin that). Where the operators are consteval,
+// every call is an immediate invocation, so a runtime pointer is ill-formed and the same
+// characters must parse as a constant expression. Where they stay constexpr, a value that
+// fits still parses at run time through the string form and a bad value terminates.
 void test_noexcept_contract()
 {
     static_assert(noexcept(boost::int128::literals::operator ""_u128("0")), "literal operators are noexcept");
@@ -187,6 +199,17 @@ void test_noexcept_contract()
     static_assert(noexcept(boost::int128::literals::operator ""_u128("0", 1U)), "literal operators are noexcept");
     static_assert(noexcept(boost::int128::literals::operator ""_i128("0", 1U)), "literal operators are noexcept");
 
+#ifdef BOOST_INT128_TEST_CONSTEVAL_LITERALS
+
+    static_assert("340282366920938463463374607431768211455"_u128
+                      == std::numeric_limits<boost::int128::uint128>::max(),
+                  "consteval uint128 max");
+    static_assert("-170141183460469231731687303715884105728"_i128
+                      == std::numeric_limits<boost::int128::int128>::min(),
+                  "consteval int128 min");
+
+#else
+
     const std::string max_str {"340282366920938463463374607431768211455"};
     const auto max_val {boost::int128::literals::operator ""_u128(max_str.c_str(), max_str.size())};
     BOOST_TEST(max_val == std::numeric_limits<boost::int128::uint128>::max());
@@ -194,6 +217,8 @@ void test_noexcept_contract()
     const std::string min_str {"-170141183460469231731687303715884105728"};
     const auto min_val {boost::int128::literals::operator ""_i128(min_str.c_str(), min_str.size())};
     BOOST_TEST(min_val == std::numeric_limits<boost::int128::int128>::min());
+
+#endif
 }
 
 int main()
