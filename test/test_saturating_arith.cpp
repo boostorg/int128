@@ -461,6 +461,14 @@ template <>
 void test_saturate_cast<boost::int128::uint128>()
 {
     using boost::int128::saturating_cast;
+    using boost::int128::uint128;
+
+    const uint128 sample {dist(rng), dist(rng)};
+    BOOST_TEST(saturating_cast<uint128>(sample) == sample);
+
+    #if defined(BOOST_INT128_HAS_INT128) || defined(BOOST_INT128_HAS_MSVC_INT128)
+    BOOST_TEST(saturating_cast<boost::int128::detail::builtin_u128>(sample) == static_cast<boost::int128::detail::builtin_u128>(sample));
+    #endif
 
     for (std::size_t i {}; i < N; ++i)
     {
@@ -484,6 +492,19 @@ template <>
 void test_saturate_cast<boost::int128::int128>()
 {
     using boost::int128::saturating_cast;
+    using boost::int128::int128;
+    using boost::int128::uint128;
+
+    const int128 sample {signed_dist(rng), dist(rng)};
+    BOOST_TEST(saturating_cast<int128>(sample) == sample);
+    BOOST_TEST(saturating_cast<uint128>(int128{-1}) == uint128{0});
+    BOOST_TEST(saturating_cast<uint128>(int128{5}) == uint128{5});
+
+    #if defined(BOOST_INT128_HAS_INT128) || defined(BOOST_INT128_HAS_MSVC_INT128)
+    BOOST_TEST(saturating_cast<boost::int128::detail::builtin_i128>(sample) == static_cast<boost::int128::detail::builtin_i128>(sample));
+    const auto i_min {(std::numeric_limits<int128>::min)()};
+    BOOST_TEST(saturating_cast<boost::int128::detail::builtin_i128>(i_min) == static_cast<boost::int128::detail::builtin_i128>(i_min));
+    #endif
 
     for (std::size_t i {}; i < N; ++i)
     {

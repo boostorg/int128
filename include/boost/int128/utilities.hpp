@@ -360,6 +360,387 @@ BOOST_INT128_HOST_DEVICE constexpr bool ckd_overflows(const uint128 magnitude, c
     return magnitude > max_magnitude;
 }
 
+// Builtin 128-bit types keep their real width even if numeric_limits is unspecialized.
+template <typename T>
+struct ckd_is_signed : std::integral_constant<bool, std::numeric_limits<T>::is_signed> {};
+
+template <typename T>
+struct ckd_digits : std::integral_constant<int, std::numeric_limits<T>::digits> {};
+
+template <typename T>
+struct ckd_is_builtin_128 : std::false_type {};
+
+#if defined(BOOST_INT128_HAS_INT128) || defined(BOOST_INT128_HAS_MSVC_INT128)
+
+template <>
+struct ckd_is_signed<builtin_i128> : std::true_type {};
+
+template <>
+struct ckd_is_signed<builtin_u128> : std::false_type {};
+
+template <>
+struct ckd_digits<builtin_i128> : std::integral_constant<int, 127> {};
+
+template <>
+struct ckd_digits<builtin_u128> : std::integral_constant<int, 128> {};
+
+template <>
+struct ckd_is_builtin_128<builtin_i128> : std::true_type {};
+
+template <>
+struct ckd_is_builtin_128<builtin_u128> : std::true_type {};
+
+#endif
+
+template <typename T2, typename T3>
+struct ckd_wider_digits : std::integral_constant<int,
+    (ckd_digits<T2>::value > ckd_digits<T3>::value) ? ckd_digits<T2>::value : ckd_digits<T3>::value> {};
+
+// Every sum of a T2 and a T3 fits in T1.
+// The sum needs one more bit than the wider operand.
+// An unsigned result cannot represent a negative operand.
+template <typename T1, typename T2, typename T3>
+struct ckd_add_never_overflows : std::integral_constant<bool,
+    (ckd_digits<T1>::value > ckd_wider_digits<T2, T3>::value) &&
+    (ckd_is_signed<T1>::value || (!ckd_is_signed<T2>::value && !ckd_is_signed<T3>::value))> {};
+
+// Every difference a - b fits in T1.
+// Some difference is negative, so T1 is signed.
+// Two unsigned operands fit when T1 is at least as wide as the wider one.
+// A signed operand needs one extra bit.
+template <typename T1, typename T2, typename T3>
+struct ckd_sub_never_overflows : std::integral_constant<bool,
+    ckd_is_signed<T1>::value &&
+    ((!ckd_is_signed<T2>::value && !ckd_is_signed<T3>::value)
+        ? (ckd_digits<T1>::value >= ckd_wider_digits<T2, T3>::value)
+        : (ckd_digits<T1>::value > ckd_wider_digits<T2, T3>::value))> {};
+
+// Every product fits in T1.
+// Unsigned operands need digits(T1) >= digits(T2) + digits(T3).
+// Two signed operands need a strictly wider product: min * min is a power of two.
+// A mixed pair can be negative, so T1 is signed and the product width is enough.
+template <typename T1, typename T2, typename T3>
+struct ckd_mul_never_overflows
+{
+    static constexpr int product_digits {ckd_digits<T2>::value + ckd_digits<T3>::value};
+    static constexpr bool both_unsigned {!ckd_is_signed<T2>::value && !ckd_is_signed<T3>::value};
+    static constexpr bool both_signed {ckd_is_signed<T2>::value && ckd_is_signed<T3>::value};
+
+    static constexpr bool value {
+        both_unsigned ? (product_digits <= ckd_digits<T1>::value) :
+        (ckd_is_signed<T1>::value &&
+            (both_signed ? (product_digits < ckd_digits<T1>::value) : (product_digits <= ckd_digits<T1>::value)))};
+};
+
+enum ckd_fast_route
+{
+    ckd_fast_trivial,
+    ckd_fast_unsigned_same,
+    ckd_fast_signed_same,
+    ckd_fast_general
+};
+
+// Same-type builtin 128-bit values stay on the general path. Their operators
+// already are the operation, and numeric_limits is not portable for them.
+template <typename T1, typename T2, typename T3, bool NeverOverflows>
+struct ckd_route : std::integral_constant<int,
+    NeverOverflows ? static_cast<int>(ckd_fast_trivial) :
+    ((std::is_same<T1, T2>::value && std::is_same<T1, T3>::value && !ckd_is_builtin_128<T1>::value)
+        ? (ckd_is_signed<T1>::value ? static_cast<int>(ckd_fast_signed_same) : static_cast<int>(ckd_fast_unsigned_same))
+        : static_cast<int>(ckd_fast_general))> {};
+
+// Two's-complement wrap. Signed overflow is undefined, so the bits are added as unsigned.
+template <typename T, std::enable_if_t<std::is_same<T, int128>::value, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr T ckd_wrap_add(const T a, const T b) noexcept
+{
+    return static_cast<T>(static_cast<uint128>(a) + static_cast<uint128>(b));
+}
+
+template <typename T, std::enable_if_t<std::is_integral<T>::value, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr T ckd_wrap_add(const T a, const T b) noexcept
+{
+    using unsigned_type = std::make_unsigned_t<T>;
+    const unsigned_type bits {static_cast<unsigned_type>(static_cast<unsigned_type>(a) + static_cast<unsigned_type>(b))};
+    return static_cast<T>(bits);
+}
+
+template <typename T, std::enable_if_t<std::is_same<T, int128>::value, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr T ckd_wrap_sub(const T a, const T b) noexcept
+{
+    return static_cast<T>(static_cast<uint128>(a) - static_cast<uint128>(b));
+}
+
+template <typename T, std::enable_if_t<std::is_integral<T>::value, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr T ckd_wrap_sub(const T a, const T b) noexcept
+{
+    using unsigned_type = std::make_unsigned_t<T>;
+    const unsigned_type bits {static_cast<unsigned_type>(static_cast<unsigned_type>(a) - static_cast<unsigned_type>(b))};
+    return static_cast<T>(bits);
+}
+
+template <typename T, std::enable_if_t<std::is_same<T, int128>::value, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr T ckd_wrap_mul(const T a, const T b) noexcept
+{
+    return static_cast<T>(static_cast<uint128>(a) * static_cast<uint128>(b));
+}
+
+template <typename T, std::enable_if_t<std::is_integral<T>::value, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr T ckd_wrap_mul(const T a, const T b) noexcept
+{
+    using unsigned_type = std::make_unsigned_t<T>;
+    const unsigned_type bits {static_cast<unsigned_type>(static_cast<unsigned_type>(a) * static_cast<unsigned_type>(b))};
+    return static_cast<T>(bits);
+}
+
+template <int Route>
+struct ckd_add_dispatch;
+
+template <>
+struct ckd_add_dispatch<ckd_fast_trivial>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const T1 x {static_cast<T1>(a)};
+        const T1 y {static_cast<T1>(b)};
+        *result = static_cast<T1>(x + y);
+        return false;
+    }
+};
+
+template <>
+struct ckd_add_dispatch<ckd_fast_unsigned_same>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const T1 x {static_cast<T1>(a)};
+        const T1 y {static_cast<T1>(b)};
+        *result = static_cast<T1>(x + y);
+        return *result < x;
+    }
+};
+
+template <>
+struct ckd_add_dispatch<ckd_fast_signed_same>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const T1 x {static_cast<T1>(a)};
+        const T1 y {static_cast<T1>(b)};
+        const T1 limit_max {(std::numeric_limits<T1>::max)()};
+        const T1 limit_min {(std::numeric_limits<T1>::min)()};
+
+        bool overflow {false};
+
+        if (x >= 0 && y >= 0)
+        {
+            overflow = x > limit_max - y;
+        }
+        else if (x < 0 && y < 0)
+        {
+            overflow = x < limit_min - y;
+        }
+
+        *result = ckd_wrap_add(x, y);
+        return overflow;
+    }
+};
+
+template <>
+struct ckd_add_dispatch<ckd_fast_general>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const auto op_a {ckd_decompose(a)};
+        const auto op_b {ckd_decompose(b)};
+
+        // The modular sum of the widened images is the exact sum mod 2^128, which
+        // is all the wrapped result needs for any target no wider than 128 bits.
+        *result = static_cast<T1>(op_a.raw + op_b.raw);
+
+        const auto sum {ckd_signed_sum(op_a.magnitude, op_a.negative, op_b.magnitude, op_b.negative)};
+        return ckd_overflows<T1>(sum.magnitude, sum.negative, sum.carry);
+    }
+};
+
+template <int Route>
+struct ckd_sub_dispatch;
+
+template <>
+struct ckd_sub_dispatch<ckd_fast_trivial>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const T1 x {static_cast<T1>(a)};
+        const T1 y {static_cast<T1>(b)};
+        *result = static_cast<T1>(x - y);
+        return false;
+    }
+};
+
+template <>
+struct ckd_sub_dispatch<ckd_fast_unsigned_same>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const T1 x {static_cast<T1>(a)};
+        const T1 y {static_cast<T1>(b)};
+        *result = static_cast<T1>(x - y);
+        return x < y;
+    }
+};
+
+template <>
+struct ckd_sub_dispatch<ckd_fast_signed_same>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const T1 x {static_cast<T1>(a)};
+        const T1 y {static_cast<T1>(b)};
+        const T1 limit_max {(std::numeric_limits<T1>::max)()};
+        const T1 limit_min {(std::numeric_limits<T1>::min)()};
+
+        bool overflow {false};
+
+        if (x >= 0 && y < 0)
+        {
+            overflow = x > limit_max + y;
+        }
+        else if (x < 0 && y >= 0)
+        {
+            overflow = x < limit_min + y;
+        }
+
+        *result = ckd_wrap_sub(x, y);
+        return overflow;
+    }
+};
+
+template <>
+struct ckd_sub_dispatch<ckd_fast_general>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const auto op_a {ckd_decompose(a)};
+        const auto op_b {ckd_decompose(b)};
+
+        *result = static_cast<T1>(op_a.raw - op_b.raw);
+
+        // a - b is a + (-b): negating b flips its sign while keeping its magnitude.
+        const auto difference {ckd_signed_sum(op_a.magnitude, op_a.negative, op_b.magnitude, !op_b.negative)};
+        return ckd_overflows<T1>(difference.magnitude, difference.negative, difference.carry);
+    }
+};
+
+template <int Route>
+struct ckd_mul_dispatch;
+
+template <>
+struct ckd_mul_dispatch<ckd_fast_trivial>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const T1 x {static_cast<T1>(a)};
+        const T1 y {static_cast<T1>(b)};
+        *result = static_cast<T1>(x * y);
+        return false;
+    }
+};
+
+template <>
+struct ckd_mul_dispatch<ckd_fast_unsigned_same>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const T1 x {static_cast<T1>(a)};
+        const T1 y {static_cast<T1>(b)};
+        *result = static_cast<T1>(x * y);
+
+        if (x == 0U || y == 0U)
+        {
+            return false;
+        }
+
+        return y > ((std::numeric_limits<T1>::max)() / x);
+    }
+};
+
+template <>
+struct ckd_mul_dispatch<ckd_fast_signed_same>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const T1 x {static_cast<T1>(a)};
+        const T1 y {static_cast<T1>(b)};
+        const T1 limit_max {(std::numeric_limits<T1>::max)()};
+        const T1 limit_min {(std::numeric_limits<T1>::min)()};
+
+        *result = ckd_wrap_mul(x, y);
+
+        if (x == 0 || y == 0)
+        {
+            return false;
+        }
+
+        if (x > 0)
+        {
+            if (y > 0)
+            {
+                return x > limit_max / y;
+            }
+
+            return y < limit_min / x;
+        }
+
+        if (y > 0)
+        {
+            return x < limit_min / y;
+        }
+
+        // Both negative. min / -1 is undefined, and min times any negative overflows.
+        if (x == limit_min || y == limit_min)
+        {
+            return true;
+        }
+
+        return x < limit_max / y;
+    }
+};
+
+template <>
+struct ckd_mul_dispatch<ckd_fast_general>
+{
+    template <typename T1, typename T2, typename T3>
+    BOOST_INT128_HOST_DEVICE static constexpr bool call(T1* result, const T2 a, const T3 b) noexcept
+    {
+        const auto op_a {ckd_decompose(a)};
+        const auto op_b {ckd_decompose(b)};
+
+        *result = static_cast<T1>(op_a.raw * op_b.raw);
+
+        // The product magnitude needs more than 128 bits exactly when it exceeds
+        // UINT128_MAX. Dividing the maximum by one magnitude tests that without
+        // forming a 256-bit product.
+        const bool exceeds_width {op_a.magnitude != 0U &&
+                                  op_b.magnitude > ((std::numeric_limits<uint128>::max)() / op_a.magnitude)};
+
+        const uint128 product_magnitude {op_a.magnitude * op_b.magnitude};
+        const bool product_negative {op_a.negative != op_b.negative};
+
+        return ckd_overflows<T1>(product_magnitude, product_negative, exceeds_width);
+    }
+};
+
 } // namespace detail
 
 // Checked addition following the C23 <stdckdint.h> ckd_add contract.
@@ -378,15 +759,8 @@ BOOST_INT128_HOST_DEVICE constexpr bool ckd_add(T1* result, const T2 a, const T3
                   detail::valid_checked_type<T3>::value,
                   "ckd_add operands must be integer types other than bool and plain char.");
 
-    const auto op_a {detail::ckd_decompose(a)};
-    const auto op_b {detail::ckd_decompose(b)};
-
-    // The modular sum of the widened images is the exact sum mod 2^128, which
-    // is all the wrapped result needs for any target no wider than 128 bits.
-    *result = static_cast<T1>(op_a.raw + op_b.raw);
-
-    const auto sum {detail::ckd_signed_sum(op_a.magnitude, op_a.negative, op_b.magnitude, op_b.negative)};
-    return detail::ckd_overflows<T1>(sum.magnitude, sum.negative, sum.carry);
+    return detail::ckd_add_dispatch<
+        detail::ckd_route<T1, T2, T3, detail::ckd_add_never_overflows<T1, T2, T3>::value>::value>::call(result, a, b);
 }
 
 // Checked subtraction following the C23 <stdckdint.h> ckd_sub contract.
@@ -402,14 +776,8 @@ BOOST_INT128_HOST_DEVICE constexpr bool ckd_sub(T1* result, const T2 a, const T3
                   detail::valid_checked_type<T3>::value,
                   "ckd_sub operands must be integer types other than bool and plain char.");
 
-    const auto op_a {detail::ckd_decompose(a)};
-    const auto op_b {detail::ckd_decompose(b)};
-
-    *result = static_cast<T1>(op_a.raw - op_b.raw);
-
-    // a - b is a + (-b): negating b flips its sign while keeping its magnitude.
-    const auto difference {detail::ckd_signed_sum(op_a.magnitude, op_a.negative, op_b.magnitude, !op_b.negative)};
-    return detail::ckd_overflows<T1>(difference.magnitude, difference.negative, difference.carry);
+    return detail::ckd_sub_dispatch<
+        detail::ckd_route<T1, T2, T3, detail::ckd_sub_never_overflows<T1, T2, T3>::value>::value>::call(result, a, b);
 }
 
 // Checked multiplication following the C23 <stdckdint.h> ckd_mul contract.
@@ -425,21 +793,8 @@ BOOST_INT128_HOST_DEVICE constexpr bool ckd_mul(T1* result, const T2 a, const T3
                   detail::valid_checked_type<T3>::value,
                   "ckd_mul operands must be integer types other than bool and plain char.");
 
-    const auto op_a {detail::ckd_decompose(a)};
-    const auto op_b {detail::ckd_decompose(b)};
-
-    *result = static_cast<T1>(op_a.raw * op_b.raw);
-
-    // The product magnitude needs more than 128 bits exactly when it exceeds
-    // UINT128_MAX. Dividing the maximum by one magnitude tests that without
-    // forming a 256-bit product.
-    const bool exceeds_width {op_a.magnitude != 0U &&
-                              op_b.magnitude > ((std::numeric_limits<uint128>::max)() / op_a.magnitude)};
-
-    const uint128 product_magnitude {op_a.magnitude * op_b.magnitude};
-    const bool product_negative {op_a.negative != op_b.negative};
-
-    return detail::ckd_overflows<T1>(product_magnitude, product_negative, exceeds_width);
+    return detail::ckd_mul_dispatch<
+        detail::ckd_route<T1, T2, T3, detail::ckd_mul_never_overflows<T1, T2, T3>::value>::value>::call(result, a, b);
 }
 
 namespace detail {
@@ -513,9 +868,72 @@ BOOST_INT128_HOST_DEVICE constexpr comparison_canonical_t<T> canonical_compariso
     return static_cast<comparison_canonical_t<T>>(value);
 }
 
-// Mathematical equality of two integers regardless of their signedness, via the
-// same (sign, magnitude) decomposition.
+// Builtin 128-bit types share the signedness of the library type they map to.
 template <typename T, typename U>
+struct comparison_same_signedness : std::integral_constant<bool,
+    std::numeric_limits<comparison_canonical_t<T>>::is_signed ==
+    std::numeric_limits<comparison_canonical_t<U>>::is_signed>
+{};
+
+template <typename T, typename U>
+BOOST_INT128_INLINE_CONSTEXPR bool comparison_same_signedness_v = comparison_same_signedness<T, U>::value;
+
+// True when every value of T is representable in R, so in_range is constantly true.
+// Same signedness needs R at least as wide. An unsigned T needs a strictly wider signed R.
+template <typename R, typename T>
+struct in_range_is_trivial
+{
+    using target_type = comparison_canonical_t<R>;
+    using source_type = comparison_canonical_t<T>;
+
+    static constexpr bool target_signed {std::numeric_limits<target_type>::is_signed};
+    static constexpr bool source_signed {std::numeric_limits<source_type>::is_signed};
+    static constexpr int target_digits {std::numeric_limits<target_type>::digits};
+    static constexpr int source_digits {std::numeric_limits<source_type>::digits};
+
+    static constexpr bool value {
+        (target_signed == source_signed && target_digits >= source_digits) ||
+        (target_signed && !source_signed && target_digits > source_digits)};
+};
+
+template <typename R, typename T>
+BOOST_INT128_INLINE_CONSTEXPR bool in_range_is_trivial_v = in_range_is_trivial<R, T>::value;
+
+// Identical types compare with their own operators. MSVC's std::_Signed128 and std::_Unsigned128
+// are excluded: std::_Base128's operators are ambiguous with the library's mixed overloads.
+template <typename T, typename U>
+struct comparison_uses_own_operator : std::is_same<T, U> {};
+
+#ifdef BOOST_INT128_HAS_MSVC_INT128
+
+template <>
+struct comparison_uses_own_operator<builtin_i128, builtin_i128> : std::false_type {};
+
+template <>
+struct comparison_uses_own_operator<builtin_u128, builtin_u128> : std::false_type {};
+
+#endif
+
+template <typename T, typename U>
+BOOST_INT128_INLINE_CONSTEXPR bool comparison_uses_own_operator_v = comparison_uses_own_operator<T, U>::value;
+
+// Identical type: operator== is already mathematical equality.
+template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && comparison_uses_own_operator_v<T, U>, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr bool cmp_equal_impl(const T lhs, const U rhs) noexcept
+{
+    return lhs == rhs;
+}
+
+// Same signedness otherwise. Compare the canonical values so a builtin
+// 128-bit operand and the library type share one operator.
+template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && !comparison_uses_own_operator_v<T, U>, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr bool cmp_equal_impl(const T lhs, const U rhs) noexcept
+{
+    return canonical_comparison_operand(lhs) == canonical_comparison_operand(rhs);
+}
+
+// Opposite signedness: equality of the (sign, magnitude) decompositions.
+template <typename T, typename U, std::enable_if_t<!comparison_same_signedness_v<T, U>, bool> = true>
 BOOST_INT128_HOST_DEVICE constexpr bool cmp_equal_impl(const T lhs, const U rhs) noexcept
 {
     const auto a {ckd_decompose(canonical_comparison_operand(lhs))};
@@ -524,9 +942,23 @@ BOOST_INT128_HOST_DEVICE constexpr bool cmp_equal_impl(const T lhs, const U rhs)
     return (a.negative == b.negative) && (a.magnitude == b.magnitude);
 }
 
-// Mathematical less-than of two integers regardless of their signedness, via the
-// same (sign, magnitude) decomposition.
-template <typename T, typename U>
+// Identical type: operator< is already the mathematical order.
+template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && comparison_uses_own_operator_v<T, U>, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr bool cmp_less_impl(const T lhs, const U rhs) noexcept
+{
+    return lhs < rhs;
+}
+
+// Same signedness otherwise. Compare the canonical values so a builtin
+// 128-bit operand and the library type share one operator.
+template <typename T, typename U, std::enable_if_t<comparison_same_signedness_v<T, U> && !comparison_uses_own_operator_v<T, U>, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr bool cmp_less_impl(const T lhs, const U rhs) noexcept
+{
+    return canonical_comparison_operand(lhs) < canonical_comparison_operand(rhs);
+}
+
+// Opposite signedness: order the (sign, magnitude) decompositions.
+template <typename T, typename U, std::enable_if_t<!comparison_same_signedness_v<T, U>, bool> = true>
 BOOST_INT128_HOST_DEVICE constexpr bool cmp_less_impl(const T lhs, const U rhs) noexcept
 {
     const auto a {ckd_decompose(canonical_comparison_operand(lhs))};
@@ -587,7 +1019,15 @@ BOOST_INT128_HOST_DEVICE constexpr bool cmp_greater_equal(const T lhs, const U r
 }
 
 // Whether t is representable in the target type R.
-BOOST_INT128_EXPORT template <typename R, typename T, std::enable_if_t<detail::enable_comparison_v<R, T>, bool> = true>
+// Every value of T fits in R, so the check is a constant and emits no comparison.
+BOOST_INT128_EXPORT template <typename R, typename T, std::enable_if_t<detail::enable_comparison_v<R, T> && detail::in_range_is_trivial_v<R, T>, bool> = true>
+BOOST_INT128_HOST_DEVICE constexpr bool in_range(const T) noexcept
+{
+    return true;
+}
+
+// Whether t is representable in the target type R.
+BOOST_INT128_EXPORT template <typename R, typename T, std::enable_if_t<detail::enable_comparison_v<R, T> && !detail::in_range_is_trivial_v<R, T>, bool> = true>
 BOOST_INT128_HOST_DEVICE constexpr bool in_range(const T t) noexcept
 {
     using limits = std::numeric_limits<detail::comparison_canonical_t<R>>;

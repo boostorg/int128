@@ -135,6 +135,22 @@ void test_in_range()
     BOOST_TEST(in_range<uint128>(i_max));
     BOOST_TEST(in_range<uint128>(u_max));
     BOOST_TEST(in_range<int128>(i_min));
+    BOOST_TEST(in_range<int128>(i_max));
+    BOOST_TEST(in_range<uint128>(uint128{0}));
+
+    // Source range is a subset of the target range: every value fits.
+    BOOST_TEST(in_range<int128>((std::numeric_limits<std::int64_t>::max)()));
+    BOOST_TEST(in_range<int128>((std::numeric_limits<std::uint64_t>::max)()));
+    BOOST_TEST(in_range<uint128>((std::numeric_limits<std::uint64_t>::min)()));
+    BOOST_TEST(in_range<uint128>((std::numeric_limits<std::uint32_t>::max)()));
+
+    // A negative value never fits in an unsigned target, however wide.
+    BOOST_TEST(!in_range<uint128>((std::numeric_limits<std::int64_t>::min)()));
+    BOOST_TEST(!in_range<uint128>(std::int32_t{-1}));
+
+    // Unsigned maximum does not fit in the signed type of the same width.
+    BOOST_TEST(!in_range<std::int64_t>(uint128{(std::numeric_limits<std::uint64_t>::max)()}));
+    BOOST_TEST(in_range<int128>(uint128{(std::numeric_limits<std::uint64_t>::max)()}));
 }
 
 //
@@ -186,6 +202,16 @@ void test_constexpr()
     static_assert(!in_range<std::uint8_t>(int128{-1}), "");
     static_assert(in_range<uint128>(5), "");
     static_assert(!in_range<int128>(u_max), "");
+
+    // Same type, and any source whose whole range fits in the target.
+    static_assert(in_range<int128>(int128{-1}), "");
+    static_assert(in_range<uint128>(uint128{0}), "");
+    static_assert(in_range<int128>((std::numeric_limits<std::int64_t>::min)()), "");
+    static_assert(in_range<int128>((std::numeric_limits<std::uint64_t>::max)()), "");
+    static_assert(cmp_less(int128{-2}, int128{-1}), "");
+    static_assert(cmp_equal(uint128{4}, uint128{4}), "");
+    static_assert(cmp_equal(int128{-5}, -5), "");
+    static_assert(cmp_less(uint128{1}, 2U), "");
 }
 
 #if defined(BOOST_INT128_HAS_INT128) || defined(BOOST_INT128_HAS_MSVC_INT128)
@@ -378,6 +404,16 @@ void test_builtin_128()
     BOOST_TEST(boost::int128::in_range<std::int8_t>(bi_neg1));
     BOOST_TEST(boost::int128::in_range<builtin_u128>(bi_5));
     BOOST_TEST(boost::int128::in_range<builtin_i128>(i_max));
+    BOOST_TEST(boost::int128::in_range<builtin_i128>(int128{(std::numeric_limits<int128>::min)()}));
+    BOOST_TEST(boost::int128::in_range<int128>(static_cast<builtin_i128>(-1)));
+    BOOST_TEST(boost::int128::in_range<builtin_u128>(u_max));
+    BOOST_TEST(boost::int128::in_range<uint128>(bu_max));
+    BOOST_TEST(boost::int128::cmp_less(static_cast<builtin_i128>(-2), static_cast<builtin_i128>(-1)));
+    BOOST_TEST(boost::int128::cmp_equal(bu_max, bu_max));
+    BOOST_TEST(boost::int128::cmp_equal(static_cast<builtin_i128>(-7), static_cast<builtin_i128>(-7)));
+    BOOST_TEST(boost::int128::cmp_not_equal(static_cast<builtin_i128>(-7), static_cast<builtin_i128>(7)));
+    BOOST_TEST(boost::int128::cmp_less(static_cast<builtin_u128>(1), bu_max));
+    BOOST_TEST(boost::int128::cmp_greater_equal(bu_max, bu_max));
 }
 
 #endif // builtin 128-bit types
