@@ -136,8 +136,9 @@ BOOST_INT128_HOST_DEVICE BOOST_INT128_NO_INLINE inline void divmod_bytes(unsigne
 
     // The remainder stays below the divisor, so after each shift it fits in the divisor's
     // significant bytes plus one. The inner loops only cover those, which is why small divisors are fast.
+    // The guard keeps a zero divisor, which is undefined for the operators, from running off the array
     std::uint8_t v_len {16U};
-    while (v[v_len - 1U] == 0U)
+    while (v_len != 0U && v[v_len - 1U] == 0U)
     {
         --v_len;
     }
