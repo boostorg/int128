@@ -18,7 +18,7 @@
   <!-- uint128: unsigned 128-bit integer -->
   <Type Name="boost::int128::uint128">
     <DisplayString Condition="high == 0">{low,d}</DisplayString>
-    <DisplayString Condition="high != 0">0x{high,nvohb}{low,nvohb}</DisplayString>
+    <DisplayString Condition="high != 0">0x{high,nvohb}'{low,nvohb}</DisplayString>
     <Expand>
       <Item Name="high">high</Item>
       <Item Name="low">low</Item>
@@ -31,7 +31,7 @@
   <Type Name="boost::int128::int128">
     <DisplayString Condition="high == 0">{low,u}</DisplayString>
     <DisplayString Condition="high == 0xFFFFFFFFFFFFFFFFull &amp;&amp; low != 0">-{~low + 1,u}</DisplayString>
-    <DisplayString>0x{high,nvohb}{low,nvohb}</DisplayString>
+    <DisplayString>0x{high,nvohb}'{low,nvohb}</DisplayString>
     <Expand>
       <Item Name="high">high</Item>
       <Item Name="low">low</Item>
