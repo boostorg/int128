@@ -2268,6 +2268,12 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const in
         BOOST_INT128_UNREACHABLE;
     }
 
+    #ifdef BOOST_INT128_OPTIMIZE_FOR_SIZE
+
+    return detail::compact_div<true>(lhs, rhs);
+
+    #else
+
     constexpr int128 min_val {INT64_MIN, 0};
     const auto abs_lhs {abs(lhs)};
     const auto abs_rhs {abs(rhs)};
@@ -2308,11 +2314,19 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const in
     return negative_res ? -quotient : quotient;
 
     #endif
+
+    #endif // BOOST_INT128_OPTIMIZE_FOR_SIZE
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    #ifdef BOOST_INT128_OPTIMIZE_FOR_SIZE
+
+    return lhs / static_cast<int128>(rhs);
+
+    #else
+
     using eval_type = detail::evaluation_type_t<UnsignedInteger>;
 
     if (BOOST_INT128_UNLIKELY(rhs == 0))
@@ -2326,11 +2340,19 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const int128 lhs, const Unsi
     int128 quotient {};
     detail::one_word_div(abs_lhs, static_cast<eval_type>(rhs), quotient);
     return lhs < 0 ? -quotient : quotient;
+
+    #endif // BOOST_INT128_OPTIMIZE_FOR_SIZE
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    #ifdef BOOST_INT128_OPTIMIZE_FOR_SIZE
+
+    return static_cast<int128>(lhs) / rhs;
+
+    #else
+
     if (BOOST_INT128_UNLIKELY(rhs == 0))
     {
         // Division or remainder by zero is undefined behavior for the builtin __int128 types (a hardware trap). We match that: marking it unreachable keeps codegen branch-free and vectorizable.
@@ -2353,6 +2375,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const UnsignedInteger lhs, c
         const int128 result {0, res};
         return rhs < 0 ? -result : result;
     }
+
+    #endif // BOOST_INT128_OPTIMIZE_FOR_SIZE
 }
 
 #ifdef _MSC_VER
@@ -2363,6 +2387,12 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const UnsignedInteger lhs, c
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    #ifdef BOOST_INT128_OPTIMIZE_FOR_SIZE
+
+    return lhs / static_cast<int128>(rhs);
+
+    #else
+
     using eval_type = detail::evaluation_type_t<SignedInteger>;
 
     if (BOOST_INT128_UNLIKELY(rhs == 0))
@@ -2387,11 +2417,19 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const int128 lhs, const Sign
     detail::one_word_div(abs_lhs, abs_rhs, quotient);
 
     return negative_res ? -quotient : quotient;
+
+    #endif // BOOST_INT128_OPTIMIZE_FOR_SIZE
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    #ifdef BOOST_INT128_OPTIMIZE_FOR_SIZE
+
+    return static_cast<int128>(lhs) / rhs;
+
+    #else
+
     if (BOOST_INT128_UNLIKELY(rhs == 0))
     {
         // Division or remainder by zero is undefined behavior for the builtin __int128 types (a hardware trap). We match that: marking it unreachable keeps codegen branch-free and vectorizable.
@@ -2417,6 +2455,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const SignedInteger lhs, con
 
         return negative_res ? -res : res;
     }
+
+    #endif // BOOST_INT128_OPTIMIZE_FOR_SIZE
 }
 
 #if defined(__clang__)
@@ -2506,6 +2546,12 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator%(int128 l
 template <BOOST_INT128_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator%(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    #ifdef BOOST_INT128_OPTIMIZE_FOR_SIZE
+
+    return lhs % static_cast<int128>(rhs);
+
+    #else
+
     using eval_type = detail::evaluation_type_t<UnsignedInteger>;
 
     if (BOOST_INT128_UNLIKELY(rhs == 0))
@@ -2522,11 +2568,19 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator%(const int128 lhs, const Unsi
     detail::one_word_div(abs_lhs, static_cast<eval_type>(rhs), quotient, remainder);
 
     return lhs < 0 ? -remainder : remainder;
+
+    #endif // BOOST_INT128_OPTIMIZE_FOR_SIZE
 }
 
 template <BOOST_INT128_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator%(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    #ifdef BOOST_INT128_OPTIMIZE_FOR_SIZE
+
+    return static_cast<int128>(lhs) % rhs;
+
+    #else
+
     using eval_type = detail::evaluation_type_t<UnsignedInteger>;
 
     if (BOOST_INT128_UNLIKELY(rhs == 0))
@@ -2546,6 +2600,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator%(const UnsignedInteger lhs, c
     const int128 remainder {0, static_cast<eval_type>(lhs) % abs_rhs.low};
 
     return remainder;
+
+    #endif // BOOST_INT128_OPTIMIZE_FOR_SIZE
 }
 
 template <BOOST_INT128_SIGNED_INTEGER_CONCEPT>
@@ -2567,6 +2623,12 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator%(const int128 lhs, const int1
         // Division or remainder by zero is undefined behavior for the builtin __int128 types (a hardware trap). We match that: marking it unreachable keeps codegen branch-free and vectorizable.
         BOOST_INT128_UNREACHABLE;
     }
+
+    #ifdef BOOST_INT128_OPTIMIZE_FOR_SIZE
+
+    return detail::compact_mod<true>(lhs, rhs);
+
+    #else
 
     constexpr int128 min_val {INT64_MIN, 0};
     const auto abs_lhs {abs(lhs)};
@@ -2609,6 +2671,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator%(const int128 lhs, const int1
     return is_neg ? -remainder : remainder;
 
     #endif
+
+    #endif // BOOST_INT128_OPTIMIZE_FOR_SIZE
 }
 
 #if defined(BOOST_INT128_HAS_INT128) || defined(BOOST_INT128_HAS_MSVC_INT128)

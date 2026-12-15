@@ -51,5 +51,9 @@ as well as emulated PPC64LE using QEMU with the following compilers:
 * Intel OneAPI DPC++ 2024.2 and later
 * NVCC 12.8 and later
 
+8-bit AVR is tested with avr-gcc 14 under the simavr simulator.
+avr-gcc does not ship a pass:[C++] standard library, so one such as https://github.com/modm-io/avr-libstdcpp[avr-libstdcpp] (pass:[C++17] or later) has to be on the include path.
+On AVR the library selects a compact division to save flash; see xref:config.adoc#optimize_for_size[`BOOST_INT128_OPTIMIZE_FOR_SIZE`].
+
 Tested on https://github.com/cppalliance/int128/actions[Github Actions] and https://drone.cpp.al/cppalliance/int128[Drone].
 Coverage can be found on https://app.codecov.io/gh/cppalliance/int128[Codecov].

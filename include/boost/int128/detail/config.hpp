@@ -199,6 +199,20 @@ BOOST_INT128_BUILTIN_CONSTEXPR std::_Signed128 builtin128_and_i(const std::_Sign
 #  define BOOST_INT128_FORCE_INLINE inline
 #endif
 
+#if defined(_MSC_VER)
+#  define BOOST_INT128_NO_INLINE __declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+#  define BOOST_INT128_NO_INLINE __attribute__((noinline))
+#else
+#  define BOOST_INT128_NO_INLINE
+#endif
+
+// Favor code size over speed on targets that emulate 64-bit arithmetic in software, such as 8-bit AVR.
+// BOOST_INT128_NO_OPTIMIZE_FOR_SIZE opts back out of the automatic selection.
+#if defined(__AVR__) && !defined(BOOST_INT128_OPTIMIZE_FOR_SIZE) && !defined(BOOST_INT128_NO_OPTIMIZE_FOR_SIZE)
+#  define BOOST_INT128_OPTIMIZE_FOR_SIZE
+#endif
+
 // MinGW defines the MSVC platform macros (_M_AMD64, _M_IX86, _M_ARM64) for source
 // compatibility, but it provides the GNU intrinsics rather than the MSVC ones. Every
 // guard selecting an MSVC-only intrinsic (__shiftleft128, _umul128, __umulh, _BitScan*,

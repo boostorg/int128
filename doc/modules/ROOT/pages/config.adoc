@@ -56,6 +56,22 @@ The definition must precede the first library header, otherwise the builtin path
 #include <boost/int128.hpp>   // uses only the portable two-word implementation
 ----
 
+[#optimize_for_size]
+- `BOOST_INT128_OPTIMIZE_FOR_SIZE`: Favors code size over speed.
+Every division and remainder (`/`, `%`, `/=`, `%=` and `div`, signed and unsigned) then goes through one shared routine that computes a quotient bit per step, instead of the word-based algorithms that are otherwise inlined at each call site.
+This macro is defined automatically when compiling for 8-bit AVR (`pass:[__AVR__]`), where 64-bit arithmetic is emulated in software.
+There, with avr-gcc 14 and `-Os`, a signed `int128` division takes about 0.9 KB of flash instead of 14.5 KB, and a program using signed and unsigned division and remainder takes about 3 KB instead of about 52 KB.
+The routine is slower than the default code (2 to 6 times in our AVR measurements), and it may help on other targets without a hardware divider as well.
++
+[source, c++]
+----
+#define BOOST_INT128_OPTIMIZE_FOR_SIZE   // must precede the first library header
+#include <boost/int128.hpp>
+----
+
+[#no_optimize_for_size]
+- `BOOST_INT128_NO_OPTIMIZE_FOR_SIZE`: Keeps the default division on AVR, where `BOOST_INT128_OPTIMIZE_FOR_SIZE` would otherwise be defined automatically.
+
 [#disable_exceptions]
 - `BOOST_INT128_DISABLE_EXCEPTIONS`: Allows exceptions to be disabled.
 This macro will automatically be defined in the presence of `-fno-exceptions` or similar MSVC flags.

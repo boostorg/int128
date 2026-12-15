@@ -1,0 +1,103 @@
+# Copyright 2026 Matt Borland
+# Distributed under the Boost Software License, Version 1.0.
+# (See accompanying file LICENSE_1_0.txt or copy at http://boost.org/LICENSE_1_0.txt)
+#
+# Builds the library for 8-bit AVR with avr-gcc, where int is 16 bits and all 32-bit and 64-bit
+# arithmetic is emulated in software. avr-gcc ships no C++ standard library, so the headers come
+# from avr-libstdcpp. One job links test/avr/code_size.cpp for a 16 KB part and
+# test/avr/code_size_division.cpp for an 8 KB part to catch code size regressions; the other runs
+# test/avr/test_avr.cpp under simavr and checks every result it prints.
+# See https://github.com/boostorg/int128/issues/554
+
+name: avr
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - develop
+      - feature/**
+
+concurrency:
+  group: ${{format('avr-{0}:{1}', github.repository, github.ref)}}
+  cancel-in-progress: true
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+  AVR_LIBSTDCPP_COMMIT: 90ddfd4a402702d4487f1db9c441e7e1009ee7a1
+  AVR_FLAGS: -Os -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow -Wundef -Werror -fno-exceptions -fno-rtti -fno-threadsafe-statics -ffunction-sections -fdata-sections -Wl,--gc-sections
+
+jobs:
+  code-size:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Install toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends gcc-avr avr-libc binutils-avr git ca-certificates
+          avr-g++ --version
+
+      - uses: actions/checkout@v6
+
+      - name: Fetch avr-libstdcpp
+        run: |
+          git clone https://github.com/modm-io/avr-libstdcpp.git ../avr-libstdcpp
+          git -C ../avr-libstdcpp checkout "$AVR_LIBSTDCPP_COMMIT"
+
+      - name: Link every operation for ATmega168 (16 KB flash)
+        run: |
+          avr-g++ -std=c++17 -mmcu=atmega168 $AVR_FLAGS -Wl,--print-memory-usage -I../avr-libstdcpp/include -Iinclude test/avr/code_size.cpp -o code_size.elf
+          avr-size code_size.elf
+
+      - name: Link every division for ATmega88PA (8 KB flash)
+        run: |
+          avr-g++ -std=c++17 -mmcu=atmega88pa $AVR_FLAGS -Wl,--print-memory-usage -I../avr-libstdcpp/include -Iinclude test/avr/code_size_division.cpp -o code_size_division.elf
+          avr-size code_size_division.elf
+
+  simavr:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cxxstd: '17', defines: '' }
+          - { cxxstd: '20', defines: '' }
+          - { cxxstd: '23', defines: '' }
+          # The default word-based paths, which do not fit a small part but must still be correct
+          - { cxxstd: '17', defines: '-DBOOST_INT128_NO_OPTIMIZE_FOR_SIZE' }
+
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Install toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends gcc-avr avr-libc binutils-avr simavr python3 git ca-certificates
+          avr-g++ --version
+
+      - uses: actions/checkout@v6
+
+      - name: Fetch avr-libstdcpp
+        run: |
+          git clone https://github.com/modm-io/avr-libstdcpp.git ../avr-libstdcpp
+          git -C ../avr-libstdcpp checkout "$AVR_LIBSTDCPP_COMMIT"
+
+      - name: Build for ATmega2560
+        run: |
+          avr-g++ -std=c++${{matrix.cxxstd}} -mmcu=atmega2560 $AVR_FLAGS ${{matrix.defines}} -I../avr-libstdcpp/include -Iinclude test/avr/test_avr.cpp -o test_avr.elf
+          avr-size test_avr.elf
+
+      - name: Run under simavr
+        run: |
+          # The firmware ends by sleeping with interrupts disabled, which stops simavr
+          timeout 600 simavr -m atmega2560 -f 16000000 test_avr.elf > simavr.log 2>&1
+          python3 test/avr/check_avr_output.py simavr.log
