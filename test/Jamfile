@@ -104,6 +104,28 @@ run test_div.cpp ;
 run test_div_primitives.cpp ;
 run test_int_div.cpp ;
 
+# The compact routines of BOOST_INT128_OPTIMIZE_FOR_SIZE (the AVR default), checked on every host
+run test_u128_optimize_for_size.cpp ;
+run test_i128_optimize_for_size.cpp ;
+run test_div_optimize_for_size.cpp ;
+run test_int_div_optimize_for_size.cpp ;
+run test_boundaries_optimize_for_size.cpp ;
+run test_constexpr_boundaries_optimize_for_size.cpp ;
+run test_shift_words_optimize_for_size.cpp ;
+run test_comparison_words_optimize_for_size.cpp ;
+run test_inc_dec_words_optimize_for_size.cpp ;
+run test_integer_mixed_ops_optimize_for_size.cpp ;
+run test_sign_compare_optimize_for_size.cpp ;
+run test_mixed_type_sign_compare_optimize_for_size.cpp ;
+run test_integer_comparison_optimize_for_size.cpp ;
+run test_bit_optimize_for_size.cpp ;
+run test_saturating_arith_optimize_for_size.cpp ;
+run test_spaceship_operator_optimize_for_size.cpp ;
+run test_builtin_parity_optimize_for_size.cpp ;
+run test_ckd_optimize_for_size.cpp ;
+run test_cross_type_assign_optimize_for_size.cpp ;
+run test_mixed_type_sign_conversion_optimize_for_size.cpp ;
+
 run test_num_digits.cpp ;
 run test_charconv_from_chars.cpp ;
 run test_charconv_from_chars.cpp : : : <define>BOOST_INT128_NO_BUILTIN_INT128 : test_charconv_from_chars_no_builtin ;

@@ -14,6 +14,7 @@
 #include <boost/int128/detail/common_shift.hpp>
 #include <boost/int128/detail/common_mul.hpp>
 #include <boost/int128/detail/common_div.hpp>
+#include <boost/int128/detail/size_cores.hpp>
 #include <boost/int128/detail/float_conversion.hpp>
 
 #ifndef BOOST_INT128_BUILD_MODULE
@@ -491,6 +492,8 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator+(const in
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator-(const int128 value) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(value, detail::size_negate(value))
+
     #if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__) && defined(BOOST_INT128_HAS_INT128)
 
     // GCC lowers this to negs/ngc; unsigned domain so that min() wraps to itself
@@ -527,8 +530,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator==(const boo
 #  pragma GCC diagnostic ignored "-Wsign-compare"
 #endif
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator==(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator==(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare<true>(lhs, rhs) == 0)
+
     // x64 and ARM64 like the values in opposite directions
 
     #if defined(__aarch64__) || defined(_M_ARM64) || defined(__x86_64__) || defined(_M_X64) || defined(_M_IX86)
@@ -545,24 +550,32 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator==(const int
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator==(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_equal_scalar(lhs, rhs))
+
     return lhs.high == (rhs < 0 ? ~UINT64_C(0) : UINT64_C(0)) && lhs.low == static_cast<std::uint64_t>(rhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator==(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_equal_scalar(rhs, lhs))
+
     return rhs.high == (lhs < 0 ? ~UINT64_C(0) : UINT64_C(0)) && rhs.low == static_cast<std::uint64_t>(lhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator==(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_equal_scalar(lhs, rhs))
+
     return lhs.high == 0 && lhs.low == static_cast<std::uint64_t>(rhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator==(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_equal_scalar(rhs, lhs))
+
     return rhs.high == 0 && rhs.low == static_cast<std::uint64_t>(lhs);
 }
 
@@ -584,8 +597,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE BOOST_INT128_BUILTIN_CONSTEXPR bool
 // Inequality Operators
 //=====================================
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator!=(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator!=(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare<true>(lhs, rhs) != 0)
+
     // x64 and ARM64 like the values in opposite directions
 
     #if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_X64) || defined(_M_IX86)
@@ -629,24 +644,32 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator!=(const boo
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator!=(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, !detail::size_equal_scalar(lhs, rhs))
+
     return lhs.high != (rhs < 0 ? ~UINT64_C(0) : UINT64_C(0)) || lhs.low != static_cast<std::uint64_t>(rhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator!=(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, !detail::size_equal_scalar(rhs, lhs))
+
     return rhs.high != (lhs < 0 ? ~UINT64_C(0) : UINT64_C(0)) || rhs.low != static_cast<std::uint64_t>(lhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator!=(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, !detail::size_equal_scalar(lhs, rhs))
+
     return lhs.high != 0 || lhs.low != static_cast<std::uint64_t>(rhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator!=(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, !detail::size_equal_scalar(rhs, lhs))
+
     return rhs.high != 0 || rhs.low != static_cast<std::uint64_t>(lhs);
 }
 
@@ -668,8 +691,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE BOOST_INT128_BUILTIN_CONSTEXPR bool
 // Less than Operators
 //=====================================
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare<true>(lhs, rhs) < 0)
+
     // On ARM macs only with the clang compiler is casting to __int128 uniformly better (and seemingly cost free)
     #if defined(__aarch64__) && defined(__APPLE__) && defined(__clang__) && defined(BOOST_INT128_HAS_INT128)
 
@@ -706,18 +731,24 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<(const int1
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator<(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare_scalar<true>(lhs, rhs) < 0)
+
     return lhs.signed_high() < 0 || (lhs.high == 0 && lhs.low < static_cast<std::uint64_t>(rhs));
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator<(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_compare_scalar<true>(rhs, lhs) > 0)
+
     return rhs.signed_high() > 0 || (rhs.high == 0 && static_cast<std::uint64_t>(lhs) < rhs.low);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator<(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare_scalar<true>(lhs, rhs) < 0)
+
     if (lhs.signed_high() < 0)
     {
         return rhs >= 0 ? true : lhs < static_cast<int128>(rhs);
@@ -734,6 +765,8 @@ BOOST_INT128_HOST_DEVICE constexpr bool operator<(const int128 lhs, const Signed
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator<(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_compare_scalar<true>(rhs, lhs) > 0)
+
     if (rhs.signed_high() < 0)
     {
         return lhs >= 0 ? false : static_cast<int128>(lhs) < rhs;
@@ -766,8 +799,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE BOOST_INT128_BUILTIN_CONSTEXPR bool
 // Greater than Operators
 //=====================================
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare<true>(lhs, rhs) > 0)
+
     // On ARM macs only with the clang compiler is casting to __int128 uniformly better (and seemingly cost free)
     #if defined(__aarch64__) && defined(__APPLE__) && defined(__clang__) && defined(BOOST_INT128_HAS_INT128)
 
@@ -804,24 +839,32 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>(const int1
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator>(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare_scalar<true>(lhs, rhs) > 0)
+
     return !(lhs < rhs) && !(lhs == rhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator>(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_compare_scalar<true>(rhs, lhs) < 0)
+
     return !(lhs < rhs) && !(lhs == rhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator>(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare_scalar<true>(lhs, rhs) > 0)
+
     return lhs.signed_high() > 0 || (lhs.high == 0 && lhs.low > static_cast<std::uint64_t>(rhs));
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator>(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_compare_scalar<true>(rhs, lhs) < 0)
+
     return rhs.signed_high() < 0 || (rhs.high == 0 && static_cast<std::uint64_t>(lhs) > rhs.low);
 }
 
@@ -843,8 +886,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE BOOST_INT128_BUILTIN_CONSTEXPR bool
 // Less Equal Operators
 //=====================================
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<=(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<=(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare<true>(lhs, rhs) <= 0)
+
     // On ARM macs only with the clang compiler is casting to __int128 uniformly better (and seemingly cost free)
     #if defined(__aarch64__) && defined(__APPLE__) && defined(__clang__) && defined(BOOST_INT128_HAS_INT128)
 
@@ -881,24 +926,32 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator<=(const int
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator<=(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare_scalar<true>(lhs, rhs) <= 0)
+
     return !(lhs > rhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator<=(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_compare_scalar<true>(rhs, lhs) >= 0)
+
     return !(lhs > rhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator<=(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare_scalar<true>(lhs, rhs) <= 0)
+
     return lhs.signed_high() < 0 || (lhs.high == 0 && lhs.low <= static_cast<std::uint64_t>(rhs));
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator<=(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_compare_scalar<true>(rhs, lhs) >= 0)
+
     return rhs.signed_high() > 0 || (rhs.high == 0 && static_cast<std::uint64_t>(lhs) <= rhs.low);
 }
 
@@ -920,8 +973,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE BOOST_INT128_BUILTIN_CONSTEXPR bool
 // Greater Equal Operators
 //=====================================
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>=(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>=(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare<true>(lhs, rhs) >= 0)
+
     // On ARM macs only with the clang compiler is casting to __int128 uniformly better (and seemingly cost free)
     #if defined(__aarch64__) && defined(__APPLE__) && defined(__clang__) && defined(BOOST_INT128_HAS_INT128)
 
@@ -958,24 +1013,32 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr bool operator>=(const int
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator>=(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare_scalar<true>(lhs, rhs) >= 0)
+
     return !(lhs < rhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator>=(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_compare_scalar<true>(rhs, lhs) <= 0)
+
     return !(lhs < rhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator>=(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare_scalar<true>(lhs, rhs) >= 0)
+
     return lhs.signed_high() > 0 || (lhs.high == 0 && lhs.low >= static_cast<std::uint64_t>(rhs));
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr bool operator>=(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_compare_scalar<true>(rhs, lhs) <= 0)
+
     return rhs.signed_high() < 0 || (rhs.high == 0 && static_cast<std::uint64_t>(lhs) >= rhs.low);
 }
 
@@ -999,8 +1062,10 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE BOOST_INT128_BUILTIN_CONSTEXPR bool
 
 #ifdef BOOST_INT128_HAS_SPACESHIP_OPERATOR
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr std::strong_ordering operator<=>(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr std::strong_ordering operator<=>(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_compare<true>(lhs, rhs) <=> 0)
+
     if (lhs < rhs)
     {
         return std::strong_ordering::less;
@@ -1115,6 +1180,8 @@ BOOST_INT128_HOST_DEVICE constexpr std::strong_ordering operator<=>(const Unsign
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator~(const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_not(rhs))
+
     return detail::from_bits(~rhs.high, ~rhs.low);
 }
 
@@ -1124,30 +1191,40 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator~(const in
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator|(const int128 lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_bitwise<'|'>(lhs, rhs))
+
     return detail::from_bits(lhs.high | rhs.high, lhs.low | rhs.low);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator|(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_bitwise_scalar<'|'>(lhs, rhs))
+
     return detail::from_bits(lhs.high | (rhs < 0 ? ~UINT64_C(0) : UINT64_C(0)), lhs.low | static_cast<std::uint64_t>(rhs));
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator|(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_bitwise_scalar<'|'>(rhs, lhs))
+
     return detail::from_bits(rhs.high | (lhs < 0 ? ~UINT64_C(0) : UINT64_C(0)), static_cast<std::uint64_t>(lhs) | rhs.low);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator|(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_bitwise_scalar<'|'>(lhs, rhs))
+
     return detail::from_bits(lhs.high, lhs.low | static_cast<std::uint64_t>(rhs));
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator|(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_bitwise_scalar<'|'>(rhs, lhs))
+
     return detail::from_bits(rhs.high, static_cast<std::uint64_t>(lhs) | rhs.low);
 }
 
@@ -1200,30 +1277,40 @@ BOOST_INT128_HOST_DEVICE inline int128& int128::operator|=(const Integer rhs) no
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator&(const int128 lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_bitwise<'&'>(lhs, rhs))
+
     return detail::from_bits(lhs.high & rhs.high, lhs.low & rhs.low);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator&(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_bitwise_scalar<'&'>(lhs, rhs))
+
     return detail::from_bits(lhs.high & (rhs < 0 ? ~UINT64_C(0) : UINT64_C(0)), lhs.low & static_cast<std::uint64_t>(rhs));
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator&(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_bitwise_scalar<'&'>(rhs, lhs))
+
     return detail::from_bits(rhs.high & (lhs < 0 ? ~UINT64_C(0) : UINT64_C(0)), static_cast<std::uint64_t>(lhs) & rhs.low);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator&(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_bitwise_scalar<'&'>(lhs, rhs))
+
     return {0, lhs.low & static_cast<std::uint64_t>(rhs)};
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator&(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_bitwise_scalar<'&'>(rhs, lhs))
+
     return {0, static_cast<std::uint64_t>(lhs) & rhs.low};
 }
 
@@ -1276,30 +1363,40 @@ BOOST_INT128_HOST_DEVICE constexpr int128& int128::operator&=(const int128 rhs) 
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator^(const int128 lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_bitwise<'^'>(lhs, rhs))
+
     return detail::from_bits(lhs.high ^ rhs.high, lhs.low ^ rhs.low);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator^(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_bitwise_scalar<'^'>(lhs, rhs))
+
     return detail::from_bits(lhs.high ^ (rhs < 0 ? ~UINT64_C(0) : UINT64_C(0)), lhs.low ^ static_cast<std::uint64_t>(rhs));
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator^(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_bitwise_scalar<'^'>(rhs, lhs))
+
     return detail::from_bits(rhs.high ^ (lhs < 0 ? ~UINT64_C(0) : UINT64_C(0)), static_cast<std::uint64_t>(lhs) ^ rhs.low);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator^(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_bitwise_scalar<'^'>(lhs, rhs))
+
     return detail::from_bits(lhs.high, lhs.low ^ static_cast<std::uint64_t>(rhs));
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator^(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, detail::size_bitwise_scalar<'^'>(rhs, lhs))
+
     return detail::from_bits(rhs.high, static_cast<std::uint64_t>(lhs) ^ rhs.low);
 }
 
@@ -1430,6 +1527,8 @@ BOOST_INT128_HOST_DEVICE int128 intrinsic_ls_impl(const int128 lhs, const Intege
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator<<(const int128 lhs, const Integer rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_shift<true, false>(lhs, rhs))
+
     #ifndef BOOST_INT128_NO_CONSTEVAL_DETECTION
 
     if (BOOST_INT128_IS_CONSTANT_EVALUATED(lhs))
@@ -1613,6 +1712,8 @@ BOOST_INT128_HOST_DEVICE int128 intrinsic_rs_impl(const int128 lhs, const Intege
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator>>(const int128 lhs, const Integer rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_shift<false, true>(lhs, rhs))
+
     #ifndef BOOST_INT128_NO_CONSTEVAL_DETECTION
 
     if (BOOST_INT128_IS_CONSTANT_EVALUATED(lhs))
@@ -1717,6 +1818,8 @@ BOOST_INT128_HOST_DEVICE inline int128& int128::operator>>=(const Integer rhs) n
 
 BOOST_INT128_HOST_DEVICE constexpr int128& int128::operator++() noexcept
 {
+    BOOST_INT128_SIZE_RETURN(*this, detail::size_step(*this, false))
+
     // Branch-free carry: Clang keeps a conditional ++high scalar in loops, while
     // this form vectorizes and still emits add/adc for a single value
     const auto new_low {low + UINT64_C(1)};
@@ -1739,6 +1842,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 int128::operator++(int) noexcept
 
 BOOST_INT128_HOST_DEVICE constexpr int128& int128::operator--() noexcept
 {
+    BOOST_INT128_SIZE_RETURN(*this, detail::size_step(*this, true))
+
     // Branch-free borrow, matching operator++
     const auto new_low {low - UINT64_C(1)};
     high -= static_cast<std::uint64_t>(low == UINT64_C(0));
@@ -1772,6 +1877,8 @@ BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr int128 library_add(
 
 BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr int128 default_add(const int128 lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_add(lhs, rhs))
+
     #if defined(BOOST_INT128_HAS_VECTORIZABLE_ADD)
 
     const auto new_low {lhs.low + rhs.low};
@@ -1816,6 +1923,8 @@ BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr int128 default_add(
 template <BOOST_INT128_DEFAULTED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr int128 default_add(const int128 lhs, const Integer rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_add(lhs, int128{INT64_C(0), static_cast<std::uint64_t>(rhs)}))
+
     const auto new_low {lhs.low + rhs};
     const auto new_high {lhs.high + static_cast<std::uint64_t>(new_low < lhs.low)};
 
@@ -1832,6 +1941,8 @@ BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr int128 library_sub(
 
 BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr int128 default_sub(const int128 lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_sub(lhs, rhs))
+
     #if defined(BOOST_INT128_HAS_VECTORIZABLE_ADD)
 
     const auto new_low {lhs.low - rhs.low};
@@ -1875,6 +1986,8 @@ BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr int128 default_sub(
 template <BOOST_INT128_DEFAULTED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr int128 default_sub(const int128 lhs, const Integer rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_sub(lhs, int128{INT64_C(0), static_cast<std::uint64_t>(rhs)}))
+
     const auto new_low {lhs.low - rhs};
     const auto new_high {lhs.high - static_cast<std::uint64_t>(new_low > lhs.low)};
     return detail::from_bits(new_high, new_low);
@@ -1886,14 +1999,14 @@ BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr int128 default_sub(
 // doing addition via subtraction is >10% faster in the benchmarks
 #if defined(__s390__) || defined(__s390x__)
 
-BOOST_INT128_HOST_DEVICE constexpr int128 operator+(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_HOST_DEVICE constexpr int128 operator+(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
     return detail::default_sub(lhs, -rhs);
 }
 
 #else
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator+(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator+(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
     return detail::default_add(lhs, rhs);
 }
@@ -1979,7 +2092,7 @@ BOOST_INT128_HOST_DEVICE inline int128& int128::operator+=(const Integer rhs) no
 // Subtraction Operators
 //=====================================
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator-(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator-(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
     return detail::default_sub(lhs, rhs);
 }
@@ -2056,6 +2169,8 @@ BOOST_INT128_HOST_DEVICE inline int128& int128::operator-=(const Integer rhs) no
 // behavior of the builtin signed integer types.
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 abs(const int128 value) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(value, detail::size_abs(value))
+
     const auto sign_word {static_cast<std::uint64_t>(value.signed_high() >> 63)};
     const auto mask {detail::from_bits(sign_word, sign_word)};
 
@@ -2171,14 +2286,18 @@ BOOST_INT128_HOST_DEVICE BOOST_INT128_FORCE_INLINE constexpr int128 default_mul(
 
 } // namespace detail
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator*(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator*(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_mul(lhs, rhs))
+
     return detail::default_mul(lhs, rhs);
 }
 
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator*(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_mul_scalar(lhs, rhs))
+
     using local_eval_type = detail::evaluation_type_t<UnsignedInteger>;
     return detail::default_mul(lhs, static_cast<local_eval_type>(rhs));
 }
@@ -2186,6 +2305,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator*(const int128 lhs, const Unsi
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator*(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_mul_scalar(rhs, lhs))
+
     using local_eval_type = detail::evaluation_type_t<UnsignedInteger>;
     return detail::default_mul(rhs, static_cast<local_eval_type>(lhs));
 }
@@ -2198,6 +2319,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator*(const UnsignedInteger lhs, c
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator*(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_mul_scalar(lhs, rhs))
+
     return rhs < 0 ? -detail::default_mul(lhs, -static_cast<std::uint64_t>(rhs)) :
                       detail::default_mul(lhs, static_cast<std::uint64_t>(rhs));
 }
@@ -2205,6 +2328,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator*(const int128 lhs, const Sign
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator*(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_mul_scalar(rhs, lhs))
+
     return lhs < 0 ? -detail::default_mul(rhs, -static_cast<std::uint64_t>(lhs)) :
                       detail::default_mul(rhs, static_cast<std::uint64_t>(lhs));
 }
@@ -2260,13 +2385,15 @@ BOOST_INT128_HOST_DEVICE inline int128& int128::operator*=(const Integer rhs) no
 #  pragma clang diagnostic ignored "-Wassume"
 #endif
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator/(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
     if (BOOST_INT128_UNLIKELY(rhs == 0))
     {
         // Division or remainder by zero is undefined behavior for the builtin __int128 types (a hardware trap). We match that: marking it unreachable keeps codegen branch-free and vectorizable.
         BOOST_INT128_UNREACHABLE;
     }
+
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_div<true>(lhs, rhs))
 
     constexpr int128 min_val {INT64_MIN, 0};
     const auto abs_lhs {abs(lhs)};
@@ -2313,6 +2440,8 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const in
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, lhs / static_cast<int128>(rhs))
+
     using eval_type = detail::evaluation_type_t<UnsignedInteger>;
 
     if (BOOST_INT128_UNLIKELY(rhs == 0))
@@ -2331,6 +2460,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const int128 lhs, const Unsi
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, static_cast<int128>(lhs) / rhs)
+
     if (BOOST_INT128_UNLIKELY(rhs == 0))
     {
         // Division or remainder by zero is undefined behavior for the builtin __int128 types (a hardware trap). We match that: marking it unreachable keeps codegen branch-free and vectorizable.
@@ -2363,6 +2494,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const UnsignedInteger lhs, c
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const int128 lhs, const SignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, lhs / static_cast<int128>(rhs))
+
     using eval_type = detail::evaluation_type_t<SignedInteger>;
 
     if (BOOST_INT128_UNLIKELY(rhs == 0))
@@ -2392,6 +2525,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const int128 lhs, const Sign
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator/(const SignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, static_cast<int128>(lhs) / rhs)
+
     if (BOOST_INT128_UNLIKELY(rhs == 0))
     {
         // Division or remainder by zero is undefined behavior for the builtin __int128 types (a hardware trap). We match that: marking it unreachable keeps codegen branch-free and vectorizable.
@@ -2501,11 +2636,13 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator%(int128 lhs, SignedInteger rh
 BOOST_INT128_EXPORT template <BOOST_INT128_DEFAULTED_SIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator%(SignedInteger lhs, int128 rhs) noexcept;
 
-BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator%(int128 lhs, int128 rhs) noexcept;
+BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 operator%(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept;
 
 template <BOOST_INT128_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator%(const int128 lhs, const UnsignedInteger rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(lhs, lhs % static_cast<int128>(rhs))
+
     using eval_type = detail::evaluation_type_t<UnsignedInteger>;
 
     if (BOOST_INT128_UNLIKELY(rhs == 0))
@@ -2527,6 +2664,8 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator%(const int128 lhs, const Unsi
 template <BOOST_INT128_UNSIGNED_INTEGER_CONCEPT>
 BOOST_INT128_HOST_DEVICE constexpr int128 operator%(const UnsignedInteger lhs, const int128 rhs) noexcept
 {
+    BOOST_INT128_SIZE_RETURN(rhs, static_cast<int128>(lhs) % rhs)
+
     using eval_type = detail::evaluation_type_t<UnsignedInteger>;
 
     if (BOOST_INT128_UNLIKELY(rhs == 0))
@@ -2560,13 +2699,15 @@ BOOST_INT128_HOST_DEVICE constexpr int128 operator%(const SignedInteger lhs, con
     return static_cast<int128>(lhs) % rhs;
 }
 
-BOOST_INT128_HOST_DEVICE constexpr int128 operator%(const int128 lhs, const int128 rhs) noexcept
+BOOST_INT128_HOST_DEVICE constexpr int128 operator%(BOOST_INT128_SIZE_ARG(int128) lhs, BOOST_INT128_SIZE_ARG(int128) rhs) noexcept
 {
     if (rhs == 0)
     {
         // Division or remainder by zero is undefined behavior for the builtin __int128 types (a hardware trap). We match that: marking it unreachable keeps codegen branch-free and vectorizable.
         BOOST_INT128_UNREACHABLE;
     }
+
+    BOOST_INT128_SIZE_RETURN(lhs, detail::size_mod<true>(lhs, rhs))
 
     constexpr int128 min_val {INT64_MIN, 0};
     const auto abs_lhs {abs(lhs)};
