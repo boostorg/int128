@@ -28,7 +28,8 @@ constexpr wchar_t widen_decimal_char(const char c) noexcept
     }
 
     // '0'..'9' are contiguous in both the ordinary and wide literal encodings.
-    return static_cast<wchar_t>(L'0' + (c - '0'));
+    // wchar_t is unsigned on some targets (e.g. aarch64 Linux), so cast the offset first.
+    return static_cast<wchar_t>(L'0' + static_cast<wchar_t>(c - '0'));
 }
 
 } // namespace detail
