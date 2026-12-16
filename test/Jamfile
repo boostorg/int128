@@ -71,6 +71,7 @@ run test_limits_i128.cpp ;
 run test_climits.cpp ;
 
 run test_bit.cpp ;
+run test_bit_rotate_int_min.cpp ;
 run test_byte_conversions.cpp ;
 run test_literals.cpp ;
 run test_from_chars_bases.cpp ;
@@ -157,6 +158,7 @@ run github_issue_432.cpp ;
 compile github_issue_477.cpp ;
 run github_issue_479.cpp ;
 compile github_issue_480.cpp ;
+compile test_bit_rotate_int_min_cx.cpp ;
 
 # Compilation of individual headers
 compile compile_tests/int128_master_header_compile.cpp ;
