@@ -99,6 +99,8 @@ run test_integer_comparison.cpp ;
 
 run test_format.cpp ;
 run test_fmt_format.cpp ;
+run test_format_width_overflow.cpp ;
+run test_fmt_format_width_overflow.cpp ;
 
 run test_div.cpp ;
 run test_div_primitives.cpp ;
