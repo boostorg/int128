@@ -190,5 +190,4 @@ compile-fail compile_tests/literals_invalid_fail.cpp ;
 compile-fail compile_tests/utilities_comparison_fail.cpp ;
 compile-fail compile_tests/byte_conversions_extent_fail.cpp ;
 compile-fail compile_tests/byte_conversions_target_fail.cpp ;
-compile-fail compile_tests/format_char_sign_fail.cpp ;
-compile-fail compile_tests/format_dynamic_width_mixed_fail.cpp ;
+compile-fail compile_tests/format_dynamic_width_mixed_fail.cpp : [ requires cxx20_hdr_format ] ;

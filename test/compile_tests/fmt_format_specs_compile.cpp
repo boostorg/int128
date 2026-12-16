@@ -25,8 +25,9 @@ int main()
     const auto g = fmt::format("{:c}", u);
     const auto h = fmt::format("{:*^5c}", u);
     const auto j = fmt::format("{:{}c}", u, width);
+    const auto k = fmt::format("{:+#05c}", u);
 
-    return a.empty() || b.empty() || c.empty() || d.empty() || e.empty() || f.empty() || g.empty() || h.empty() || j.empty() ? 1 : 0;
+    return a.empty() || b.empty() || c.empty() || d.empty() || e.empty() || f.empty() || g.empty() || h.empty() || j.empty() || k.empty() ? 1 : 0;
 }
 
 #else

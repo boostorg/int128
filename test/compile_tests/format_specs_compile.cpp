@@ -26,8 +26,9 @@ int main()
     const auto g {std::format("{:c}", u)};
     const auto h {std::format("{:*^5c}", u)};
     const auto j {std::format("{:{}c}", u, width)};
+    const auto k {std::format("{:+#05c}", u)};
 
-    return a.empty() || b.empty() || c.empty() || d.empty() || e.empty() || f.empty() || g.empty() || h.empty() || j.empty() ? 1 : 0;
+    return a.empty() || b.empty() || c.empty() || d.empty() || e.empty() || f.empty() || g.empty() || h.empty() || j.empty() || k.empty() ? 1 : 0;
 }
 
 #else

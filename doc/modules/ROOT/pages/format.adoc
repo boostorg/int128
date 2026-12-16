@@ -10,7 +10,8 @@ https://www.boost.org/LICENSE_1_0.txt
 
 Boost.Int128 supports formatting with both `<format>` (when pass:[C++20] and the header are both available), and `pass:[<fmt/format.h>]`.
 The following modifiers are listed in order of how they should be specified in the format string to be valid, and all information applies for both `<format>` and `pass:[<fmt/format.h>]`.
-The full form of a replacement field is `{[arg-id]:[[fill]align][sign][#][0][width][L][type]}`, and it accepts what the formatter of the built-in integer types accepts, except for the precision (`.`), which is not valid for integers, and the presentation types `s`, `p` and the floating point types.
+The full form of a replacement field is `{[arg-id]:[[fill]align][sign][#][0][width][L][type]}`. The precision (`.`) and the presentation types `s`, `p` and the floating point types are not valid for integers and are rejected.
+The known differences from the formatters of the built-in integers are listed under xref:format.adoc#format_differences[Known differences].
 
 == Fill and Alignment
 
@@ -85,10 +86,10 @@ The width can be taken from another argument instead of being written in the for
 | `{1:0{0}x}`                    | `8, uint128{42}`                | `"0000002a"`
 |===
 
-As for the built-in integers, the argument that holds the width must be one of the standard integer types (`int`, `unsigned`, `long long`, `unsigned long long` and the smaller integer types that convert to them), not `bool` or a character type.
+The argument that holds the width must be one of the standard integer types (`int`, `unsigned`, `long long`, `unsigned long long` and the smaller integer types that convert to them), not `bool` or a character type.
 A negative value, a value larger than `INT_MAX`, an argument that is not an integer (including `int128` and `uint128`), and a missing argument are format errors reported when the value is formatted.
 Automatic (`{}`) and manual (`{n}`) argument indexing cannot be mixed in one format string, as for every other formatter.
-The parser is `constexpr`, so with a literal format string a malformed width reference is a compile error.
+The parser is `constexpr`, so with a literal format string a malformed width reference is a compile error, and where the standard library checks argument types while parsing (the C++26 `check_dynamic_spec_integral`, and pass:[{fmt}]'s `check_dynamic_spec`) a width argument that is not an integer is a compile error too.
 
 [#format_locale]
 == Locale Specific Form
@@ -109,7 +110,7 @@ The last group size repeats, and a group size that is zero, negative or `CHAR_MA
 |===
 
 The grouping applies to the digits in every base, and not to the sign or to the prefix added by `#`.
-The zeros of the `0` flag are not grouped and are placed between the prefix and the digits, as they are for the built-in integers.
+The zeros of the `0` flag are not grouped and are placed between the prefix and the digits (`0x00012d,687`).
 
 == Output Base Modifiers
 
@@ -125,11 +126,23 @@ The following type modifiers are the same as those used by built-in integer valu
 | c         | Character
 |===
 
-The `c` modifier writes the character with that value, as the built-in integers do, and is padded as a character is: left aligned unless an alignment is given.
+The `c` modifier writes the character with that value and pads it as a character: left aligned unless an alignment is given.
 A value that is not in the range of `char` is a `std::format_error` (`fmt::format_error` for pass:[{fmt}]) when it is formatted, whatever its low bits are.
-The sign, `#` and `0` options are not allowed with `c` and are rejected when the format string is parsed.
+The sign, `#` and `0` options are accepted with `c` and ignored: `{:+c}` and `{:#c}` write the character, and `{:05c}` pads with the fill character (a space by default), not with zeros.
 
 NOTE: When the uppercase modifier is used, all characters will be capitalized (e.g. 0x2a vs 0X2A).
+
+[#format_differences]
+== Known differences
+
+The formatters are written for these two types and do not forward to the built-in integer formatters.
+Where the standard libraries and pass:[{fmt}] differ from each other, the behavior follows the C++ standard and `std::format`.
+The differences worth knowing:
+
+* A width larger than `INT_MAX` is an error, whether it is written in the format string or comes from an argument. libstdc++ accepts some of them for the built-in integers and builds the string.
+* A fill character that is a multi-byte sequence is not supported (this was always the case).
+* pass:[{fmt}]: a `pass:[__int128]` width argument is rejected, the zeros of `0` with `L` are placed after the sign and the prefix as `std::format` does (pass:[{fmt}]'s built-in integers place them before), and `c` is range checked (the built-in integers of pass:[{fmt}] truncate).
+* A sign is accepted for `uint128` with both libraries, as `std::format` does for unsigned integers; pass:[{fmt}] rejects it for built-in unsigned integers.
 
 == Default
 

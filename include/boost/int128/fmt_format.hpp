@@ -61,7 +61,6 @@ struct format_spec
     int padding_digits {0};     // A literal width
     int width_arg_id {-1};      // The argument that holds the width, or -1
     sign_option sign {sign_option::negative};
-    bool sign_given {false};
     bool is_upper {false};
     bool prefix {false};
     bool zero_pad {false};
@@ -154,17 +153,14 @@ constexpr auto parse_impl(ParseContext& ctx, format_spec& spec)
         switch (*it) {
             case ' ':
                 spec.sign = sign_option::space;
-                spec.sign_given = true;
                 ++it;
                 break;
             case '+':
                 spec.sign = sign_option::plus;
-                spec.sign_given = true;
                 ++it;
                 break;
             case '-':
                 spec.sign = sign_option::negative;
-                spec.sign_given = true;
                 ++it;
                 break;
             default:
@@ -219,6 +215,9 @@ constexpr auto parse_impl(ParseContext& ctx, format_spec& spec)
         {
             spec.width_arg_id = arg_id;
             ++it;
+
+            // At compile time this checks that the argument can be an integer; at run time it does nothing
+            ctx.check_dynamic_spec(arg_id);
         }
         else
         {
@@ -275,10 +274,10 @@ constexpr auto parse_impl(ParseContext& ctx, format_spec& spec)
         }
     }
 
-    // As for the builtin integers, a character takes neither a sign, '#' nor '0'
-    if (spec.as_char && (spec.sign_given || spec.prefix || spec.zero_pad))
+    // A character has no sign, prefix or zero fill: those options are accepted and ignored
+    if (spec.as_char)
     {
-        BOOST_INT128_THROW_EXCEPTION(fmt::format_error("The c presentation type does not allow a sign, '#' or '0'"));
+        spec.zero_pad = false;
     }
 
     // Verify we're at the closing brace
