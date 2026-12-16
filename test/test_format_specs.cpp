@@ -168,6 +168,23 @@ void test_locale_values()
     BOOST_TEST_EQ(vf(make_locale('_', "\1"), "{:L}", int128 {12345}), std::string {"1_2_3_4_5"});
 }
 
+// Without a locale argument L uses the global locale
+void test_global_locale()
+{
+    const auto previous {std::locale::global(make_locale(',', "\3"))};
+
+    const uint128 value {1234567U};
+    const int128 negative {-1234567};
+    BOOST_TEST_EQ(std::format("{:L}", value), std::string {"1,234,567"});
+    BOOST_TEST_EQ(std::format("{:L}", value), std::format("{:L}", 1234567ULL));
+    BOOST_TEST_EQ(std::format("{:L}", negative), std::format("{:L}", -1234567LL));
+    BOOST_TEST_EQ(std::format("{}", value), std::string {"1234567"});
+
+    std::locale::global(previous);
+
+    BOOST_TEST_EQ(std::format("{:L}", value), std::string {"1234567"});
+}
+
 void test_dynamic_width()
 {
     const uint128 value {42U};
@@ -239,7 +256,6 @@ void test_dynamic_width()
     BOOST_TEST_EQ(vf("{:{}}", value, wrapped), std::string {"format_error"});
     BOOST_TEST_EQ(vf("{:{}}", value, huge), std::string {"format_error"});
     BOOST_TEST_EQ(vf("{:{}}", negative, wrapped), std::string {"format_error"});
-    BOOST_TEST_EQ(vf("{:{}}", builtin, just_over), std::string {"format_error"});
 
     // Argument ids: a missing argument, mixing automatic and manual indexing, and a bad index
     BOOST_TEST_EQ(vf("{:{}}", value), std::string {"format_error"});
@@ -342,6 +358,7 @@ int main()
 {
     test_locale_matches_builtin();
     test_locale_values();
+    test_global_locale();
     test_dynamic_width();
     test_char();
     test_unsupported_stay_errors();

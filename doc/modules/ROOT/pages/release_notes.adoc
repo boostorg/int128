@@ -45,6 +45,16 @@ The overflow was undefined behavior, and the wrapped value was used as the width
 A width that does not fit in an `int` is now rejected with `std::format_error` (`fmt::format_error` for pass:[{fmt}]) when the format string is parsed.
 See xref:format.adoc#format_width[Width].
 
+=== New: `L`, width from an argument and `c` in `std::format` and `fmt::format`
+
+The formatters of `int128` and `uint128` now accept what the formatter of the built-in integers accepts, instead of throwing `std::format_error` (a compile error with a literal format string):
+
+* The locale specific form `L` groups the digits with the thousands separator and the grouping of the locale in use.
+* A width taken from an argument, `{:{}}` and `{:{n}}`. The argument must be a non-negative standard integer no larger than `INT_MAX`.
+* The `c` presentation type, which writes the character for the value and throws `std::format_error` (`fmt::format_error` for pass:[{fmt}]) for a value outside the range of `char`. The sign, `#` and `0` options are rejected with `c`.
+
+See xref:format.adoc[Formatting Support].
+
 === Performance: vectorizable addition and subtraction, branch-free negation
 
 Fixes https://github.com/boostorg/int128/issues/523[#523] and https://github.com/boostorg/int128/issues/524[#524].

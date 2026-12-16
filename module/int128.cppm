@@ -46,6 +46,7 @@ module;
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <locale>
 #include <string>
 #include <tuple>
 #include <type_traits>

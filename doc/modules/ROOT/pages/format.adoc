@@ -10,6 +10,7 @@ https://www.boost.org/LICENSE_1_0.txt
 
 Boost.Int128 supports formatting with both `<format>` (when pass:[C++20] and the header are both available), and `pass:[<fmt/format.h>]`.
 The following modifiers are listed in order of how they should be specified in the format string to be valid, and all information applies for both `<format>` and `pass:[<fmt/format.h>]`.
+The full form of a replacement field is `{[arg-id]:[[fill]align][sign][#][0][width][L][type]}`, and it accepts what the formatter of the built-in integer types accepts, except for the precision (`.`), which is not valid for integers, and the presentation types `s`, `p` and the floating point types.
 
 == Fill and Alignment
 
@@ -71,6 +72,45 @@ You can then add any number of padding characters to make sure that a formatted 
 Any width up to `INT_MAX` (2147483647) is accepted.
 A larger width is a format error: `std::format_error` for `<format>` and `fmt::format_error` for pass:[{fmt}], reported when the format string is parsed.
 
+=== Width from an argument
+
+The width can be taken from another argument instead of being written in the format string: `{:{}}` uses the next argument and `{:{n}}` uses argument `n`.
+
+[options="header"]
+|===
+| Format                         | Arguments                       | Output
+| `{:{}}`                        | `uint128{42}, 8`                | `"      42"`
+| `{:<{}d}`                      | `uint128{42}, 8`                | `"42      "`
+| `{0:{1}}`                      | `uint128{42}, 8`                | `"      42"`
+| `{1:0{0}x}`                    | `8, uint128{42}`                | `"0000002a"`
+|===
+
+As for the built-in integers, the argument that holds the width must be one of the standard integer types (`int`, `unsigned`, `long long`, `unsigned long long` and the smaller integer types that convert to them), not `bool` or a character type.
+A negative value, a value larger than `INT_MAX`, an argument that is not an integer (including `int128` and `uint128`), and a missing argument are format errors reported when the value is formatted.
+Automatic (`{}`) and manual (`{n}`) argument indexing cannot be mixed in one format string, as for every other formatter.
+The parser is `constexpr`, so with a literal format string a malformed width reference is a compile error.
+
+[#format_locale]
+== Locale Specific Form
+
+Adding `L` after the width selects the locale specific form of the number: the digits are grouped as the `std::numpunct<char>` facet of the locale in use says, with its thousands separator and its grouping.
+`std::format` uses the locale it was given, or the global locale; pass:[{fmt}] does the same (`fmt::format(loc, ...)` or the global locale).
+The default (`"C"`) locale does not group, so `{:L}` is then the same as `{}`.
+The last group size repeats, and a group size that is zero, negative or `CHAR_MAX` ends the grouping.
+
+[options="header"]
+|===
+| Format       | Output for 1234567 (grouping of three with a comma)
+| `{:L}`       | `"1,234,567"`
+| `{:Lx}`      | `"12d,687"`
+| `{:#Lx}`     | `"0x12d,687"`
+| `{:12L}`     | `"   1,234,567"`
+| `{:012L}`    | `"0001,234,567"`
+|===
+
+The grouping applies to the digits in every base, and not to the sign or to the prefix added by `#`.
+The zeros of the `0` flag are not grouped and are placed between the prefix and the digits, as they are for the built-in integers.
+
 == Output Base Modifiers
 
 The following type modifiers are the same as those used by built-in integer values.
@@ -82,7 +122,12 @@ The following type modifiers are the same as those used by built-in integer valu
 | o         | Octal
 | d         | Decimal
 | x, X      | Hex
+| c         | Character
 |===
+
+The `c` modifier writes the character with that value, as the built-in integers do, and is padded as a character is: left aligned unless an alignment is given.
+A value that is not in the range of `char` is a `std::format_error` (`fmt::format_error` for pass:[{fmt}]) when it is formatted, whatever its low bits are.
+The sign, `#` and `0` options are not allowed with `c` and are rejected when the format string is parsed.
 
 NOTE: When the uppercase modifier is used, all characters will be capitalized (e.g. 0x2a vs 0X2A).
 
