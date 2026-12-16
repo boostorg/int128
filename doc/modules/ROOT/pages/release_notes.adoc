@@ -40,6 +40,10 @@ All 10 compound assignment operators (`pass:[|=]`, `pass:[&=]`, `pass:[^=]`, `pa
 * `operator<<` with `std::showbase` printed a negative `int128` in hexadecimal or octal as `0x-ff` instead of `-0xff`: the base prefix was written in front of the whole buffer, including the sign, rather than between the sign and the digits.
 * `operator<<` ignored `std::setw`/`std::setfill` entirely; the requested width was never consumed and no padding was ever written. `std::left`, `std::right`, and `std::internal` are now honored exactly as they are for the built-in integer types, with `std::internal` placing the fill between the sign/base-prefix and the digits (`pass:[std::setw(12) << std::internal << std::hex << std::showbase << int128{-255}]` now prints `"-0x       ff"`, not the unpadded `"-0xff"` it printed before). `std::showpos` now also prints a leading `+` for a non-negative `int128` in decimal, matching the built-in signed types.
 * The quoted-string and macro forms of an `int128` literal (`"-170141183460469231731687303715884105728"_i128`, `BOOST_INT128_INT128_C(-170141183460469231731687303715884105728)`, and the equivalent hex spellings) now correctly parse to `BOOST_INT128_INT128_MIN`. These forms range-check the *signed* value directly (a magnitude up to `2^127^` is allowed when the sign is negative), unlike a raw unquoted `_i128` literal, which never sees the sign at all (`-X_i128` is unary minus applied to `X_i128`) and so can never reach `MIN` this way, exactly as int256's `_i256` already documents.
+* The width in a `std::format` or `fmt::format` replacement field overflowed `int` when it was 2147483648 or more.
+The overflow was undefined behavior, and the wrapped value was used as the width.
+A width that does not fit in an `int` is now rejected with `std::format_error` (`fmt::format_error` for pass:[{fmt}]) when the format string is parsed.
+See xref:format.adoc#format_width[Width].
 
 === Performance: vectorizable addition and subtraction, branch-free negation
 

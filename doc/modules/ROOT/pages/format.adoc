@@ -64,10 +64,12 @@ If you want to prepend the prefix to your number (if applicable) add `#`
 | Hex           | `0x` or `0X`
 |===
 
+[#format_width]
 == Padding
 
 You can then add any number of padding characters to make sure that a formatted value takes up a specified width (5 means minimum width of 5 characters and so on).
-Any integer value is accepted here.
+Any width up to `INT_MAX` (2147483647) is accepted.
+A larger width is a format error: `std::format_error` for `<format>` and `fmt::format_error` for pass:[{fmt}], reported when the format string is parsed.
 
 == Output Base Modifiers
 
