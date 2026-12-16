@@ -76,6 +76,8 @@ run test_byte_conversions.cpp ;
 run test_literals.cpp ;
 run test_from_chars_bases.cpp ;
 run test_stream.cpp ;
+run test_stream_wide_extraction.cpp ;
+run test_stream_extraction_putback.cpp ;
 
 run test_mixed_type_sign_compare.cpp ;
 run test_mixed_type_sign_conversion.cpp ;

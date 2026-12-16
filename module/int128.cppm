@@ -32,6 +32,12 @@ module;
 #include <climits>
 #include <cstdint>
 
+// libstdc++ only: abi::__forced_unwind, which operator>> must rethrow. import std does not
+// provide it, so it is included here whichever way the standard library is imported.
+#if defined(__GLIBCXX__)
+#include <cxxabi.h>
+#endif
+
 // When the standard library module is available these are provided by import std,
 // otherwise they are supplied here in the global module fragment.
 #ifndef BOOST_INT128_USE_STD_MODULE
