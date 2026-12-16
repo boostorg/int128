@@ -20,6 +20,12 @@
 #include <cstring>
 #include <limits>
 
+// libstdc++ cancels a thread (pthread_cancel) by unwinding with abi::__forced_unwind, which
+// must be rethrown by every handler that catches it
+#if defined(__GLIBCXX__)
+#include <cxxabi.h>
+#endif
+
 #endif
 
 namespace boost {
@@ -45,7 +51,7 @@ BOOST_INT128_INLINE_CONSTEXPR bool is_streamable_overload_v = streamable_overloa
 
 namespace detail {
 
-// Reads the characters of a number one at a time from a stream buffer, as std::num_get does.
+// Reads the characters of a number one at a time from a stream buffer, the way std::num_get reads.
 // A character is only peeked until it is known to belong to the number, so the first character
 // that does not belong is never consumed and nothing is ever put back. A character that does not
 // narrow to char unchanged (a wide letter whose low byte is a digit) is not part of the number.
@@ -179,6 +185,29 @@ auto extract_integer(std::basic_streambuf<charT, traits>* sb, const std::ios_bas
     return state;
 }
 
+// Sets badbit without letting the stream's exception mask throw. The handler is catch (...)
+// because the std::ios_base::failure thrown by setstate can be a different type than the
+// one named here (the old string ABI of GCC 5).
+template <typename charT, typename traits>
+void set_badbit_no_throw(std::basic_istream<charT, traits>& is)
+{
+    #ifndef BOOST_INT128_DISABLE_EXCEPTIONS
+
+    try
+    {
+        is.setstate(std::ios_base::badbit);
+    }
+    catch (...)
+    {
+    }
+
+    #else
+
+    static_cast<void>(is);
+
+    #endif
+}
+
 } // namespace detail
 
 BOOST_INT128_EXPORT template <typename charT, typename traits, typename LibIntegerType>
@@ -205,15 +234,16 @@ auto operator>>(std::basic_istream<charT, traits>& is, LibIntegerType& v)
     {
         state = detail::extract_integer(is.rdbuf(), is.flags(), v);
     }
+    #if defined(__GLIBCXX__)
+    catch (abi::__forced_unwind&)
+    {
+        detail::set_badbit_no_throw(is);
+        throw;
+    }
+    #endif
     catch (...)
     {
-        try
-        {
-            is.setstate(std::ios_base::badbit);
-        }
-        catch (const std::ios_base::failure&)
-        {
-        }
+        detail::set_badbit_no_throw(is);
 
         if ((is.exceptions() & std::ios_base::badbit) != 0)
         {

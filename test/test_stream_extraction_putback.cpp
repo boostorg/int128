@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <ios>
 #include <istream>
+#include <stdexcept>
 #include <streambuf>
 #include <string>
 #include <utility>
@@ -291,6 +292,84 @@ void test_signed_prefixes()
     }
 }
 
+#ifndef BOOST_INT128_DISABLE_EXCEPTIONS
+
+// Delivers "12" and then throws, like a stream buffer whose source fails
+class throwing_buf : public std::streambuf
+{
+protected:
+
+    auto underflow() -> int_type override
+    {
+        if (count_ >= 2)
+        {
+            throw std::runtime_error {"underflow failed"};
+        }
+
+        ch_ = count_ == 0 ? '1' : '2';
+        ++count_;
+        setg(&ch_, &ch_, &ch_ + 1);
+        return traits_type::to_int_type(ch_);
+    }
+
+private:
+
+    int count_ {};
+    char ch_ {};
+};
+
+// Like the builtin integer types: the exception sets badbit and is swallowed unless badbit is
+// in the exception mask, in which case the original exception is rethrown
+template <typename T>
+void test_throwing_stream_buffer()
+{
+    {
+        throwing_buf buf;
+        std::istream in {&buf};
+        T v {static_cast<T>(7)};
+        bool threw {false};
+
+        try
+        {
+            in >> v;
+        }
+        catch (...)
+        {
+            threw = true;
+        }
+
+        BOOST_TEST(!threw);
+        BOOST_TEST(in.bad());
+        BOOST_TEST(in.fail());
+        BOOST_TEST(v == static_cast<T>(7));
+    }
+    {
+        throwing_buf buf;
+        std::istream in {&buf};
+        in.exceptions(std::ios_base::badbit);
+        T v {static_cast<T>(7)};
+        bool rethrown {false};
+
+        try
+        {
+            in >> v;
+        }
+        catch (const std::runtime_error&)
+        {
+            rethrown = true;
+        }
+        catch (...)
+        {
+        }
+
+        BOOST_TEST(rethrown);
+        BOOST_TEST(in.bad());
+        BOOST_TEST(v == static_cast<T>(7));
+    }
+}
+
+#endif
+
 } // namespace
 
 int main()
@@ -311,6 +390,13 @@ int main()
     test_consumed_prefixes<boost::int128::int128>();
 
     test_signed_prefixes();
+
+    #ifndef BOOST_INT128_DISABLE_EXCEPTIONS
+
+    test_throwing_stream_buffer<boost::int128::uint128>();
+    test_throwing_stream_buffer<boost::int128::int128>();
+
+    #endif
 
     return boost::report_errors();
 }

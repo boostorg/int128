@@ -66,7 +66,8 @@ A bare leading zero is an ordinary digit in every base, so `0f` in hexadecimal i
 Extraction stops at the first character that is not a digit in the active base and leaves it in the stream.
 On a wide stream a character that does not narrow to `char` unchanged is not a digit, whatever its low byte is, so it ends the number.
 If no digit could be extracted, or the value does not fit in the target type, `failbit` is set and the target is set to zero, so `while (is >> value)` terminates as it does for the builtin integer types.
-Extraction reads one character at a time from the stream buffer, as `std::num_get` does, and never puts a character back.
+Extraction reads one character at a time from the stream buffer, the way `std::num_get` reads, and never puts a character back.
+The base is chosen from `std::oct` and `std::hex` alone (`std::oct` wins if both are set), so unlike `std::num_get` an empty `basefield` reads decimal and does not detect a prefix.
 The first character that is not part of the number is only looked at, so it stays in the stream, and it works on a stream buffer that cannot back up (a pipe, or a file on some standard libraries).
 What was read before the failure stays consumed: a leading `-` on an `int128`, a `0x` or `0X` prefix, and every digit of a value that does not fit.
 Leading whitespace is skipped only if `std::skipws` is set (the default), `eofbit` is set when the number ends at the end of the input, and `std::setw` has no effect on extraction, all as for the builtin integer types.
