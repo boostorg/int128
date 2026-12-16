@@ -89,7 +89,8 @@ The width can be taken from another argument instead of being written in the for
 The argument that holds the width must be one of the standard integer types (`int`, `unsigned`, `long long`, `unsigned long long` and the smaller integer types that convert to them), not `bool` or a character type.
 A negative value, a value larger than `INT_MAX`, an argument that is not an integer (including `int128` and `uint128`), and a missing argument are format errors reported when the value is formatted.
 Automatic (`{}`) and manual (`{n}`) argument indexing cannot be mixed in one format string, as for every other formatter.
-The parser is `constexpr`, so with a literal format string a malformed width reference is a compile error, and where the standard library checks argument types while parsing (the C++26 `check_dynamic_spec_integral`, and pass:[{fmt}]'s `check_dynamic_spec`) a width argument that is not an integer is a compile error too.
+The parser is `constexpr`, so with a literal format string a malformed width reference is a compile error, and where the standard library checks argument types while parsing (the C++26 `check_dynamic_spec_integral`) a width argument that is not an integer is a compile error too.
+pass:[{fmt}] checks the argument types at compile time as well, where the format string is checked at compile time, but treats `bool` and the character types as integral, so those compile and are rejected when the value is formatted.
 
 [#format_locale]
 == Locale Specific Form
@@ -143,6 +144,7 @@ The differences worth knowing:
 * A fill character that is a multi-byte sequence is not supported (this was always the case).
 * pass:[{fmt}]: a `pass:[__int128]` width argument is rejected, the zeros of `0` with `L` are placed after the sign and the prefix as `std::format` does (pass:[{fmt}]'s built-in integers place them before), and `c` is range checked (the built-in integers of pass:[{fmt}] truncate).
 * A sign is accepted for `uint128` with both libraries, as `std::format` does for unsigned integers; pass:[{fmt}] rejects it for built-in unsigned integers.
+* pass:[{fmt}]'s built-in integers zero-pad `c` (`{:05c}` of 65 is `0000A`); these formatters ignore the `0`, as they do the sign and `#`, so `{:05c}` is `A    `.
 
 == Default
 
