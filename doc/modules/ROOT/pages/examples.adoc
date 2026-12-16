@@ -643,7 +643,8 @@ NOTE: The line `int128 min with string literal: 0` is expected. The positive mag
 [#examples_fmt_format]
 == \{fmt} Library Integration
 
-The formatter implements the full standard format specification for the 128-bit types: fill and alignment, the three sign options, the `#` alternate form, zero padding, width, and all four bases in either case.
+The formatter implements the standard integer format specification for the 128-bit types: fill and alignment, the three sign options, the `#` alternate form, zero padding, width (a number or an argument), the `L` locale form, the four bases in either case, and the `c` character type.
+The example covers the specifiers that do not depend on a locale; xref:format.adoc[Formatting Support] describes all of them.
 This example is the exhaustive demonstration of those specifiers.
 The specifier handling is shared between the two backends, so the xref:examples.adoc#examples_std_format[`<format>` example] below is this same program with `std::` in place of `fmt::`, and every line of output shown here is reproduced there exactly.
 
