@@ -29,6 +29,8 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr u128div_t div(const uint1
         BOOST_INT128_UNREACHABLE;
     }
 
+    BOOST_INT128_SIZE_RETURN(x, detail::size_div_result<u128div_t, false>(x, y))
+
     if (x < y)
     {
         return u128div_t{0U, x};
@@ -60,6 +62,8 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr i128div_t div(const int12
     {
         BOOST_INT128_UNREACHABLE;
     }
+
+    BOOST_INT128_SIZE_RETURN(x, detail::size_div_result<i128div_t, true>(x, y))
 
     // Explicit types: nvcc 12.8 drops the cast from `const auto x {static_cast<T>(e)}`
     const uint128 abs_lhs {static_cast<uint128>(abs(x))};

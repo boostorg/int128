@@ -62,9 +62,6 @@ using namespace std::chrono_literals;
 #    pragma clang diagnostic ignored "-Wdeprecated-missing-comma-variadic-parameter"
 #    pragma clang diagnostic ignored "-Wfortify-source"
 #  endif
-#  define BOOST_INT128_NO_INLINE __attribute__ ((__noinline__))
-#elif defined(_MSC_VER)
-#  define BOOST_INT128_NO_INLINE __declspec(noinline)
 #elif defined(__GNUC__)
 #  pragma GCC diagnostic push
 #  pragma GCC diagnostic ignored "-Wfloat-equal"
@@ -74,7 +71,6 @@ using namespace std::chrono_literals;
 #  pragma GCC diagnostic ignored "-Wconversion"
 #  pragma GCC diagnostic ignored "-Wunused-parameter"
 #  pragma GCC diagnostic ignored "-Wcast-qual"
-#  define BOOST_INT128_NO_INLINE __attribute__ ((__noinline__))
 #  if __GNUC__ >= 11
 #    pragma GCC diagnostic ignored "-Wstringop-overread"
 #  endif
