@@ -107,7 +107,8 @@ run test_int_div.cpp ;
 # The compact routines of BOOST_INT128_OPTIMIZE_FOR_SIZE (the AVR default), checked on every host
 run test_u128_optimize_for_size.cpp ;
 run test_i128_optimize_for_size.cpp ;
-run test_div_optimize_for_size.cpp ;
+# MSVC 14.1 ends with an internal compiler error (C1001) on the static_asserts of this test
+run test_div_optimize_for_size.cpp : : : <toolset>msvc-14.1:<build>no ;
 run test_int_div_optimize_for_size.cpp ;
 run test_boundaries_optimize_for_size.cpp ;
 run test_constexpr_boundaries_optimize_for_size.cpp ;
