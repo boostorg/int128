@@ -144,7 +144,7 @@ The differences worth knowing:
 * A fill character that is a multi-byte sequence is not supported (this was always the case).
 * pass:[{fmt}]: a `pass:[__int128]` width argument is rejected, the zeros of `0` with `L` are placed after the sign and the prefix as `std::format` does (pass:[{fmt}]'s built-in integers place them before), and `c` is range checked (the built-in integers of pass:[{fmt}] truncate).
 * A sign is accepted for `uint128` with both libraries, as `std::format` does for unsigned integers; pass:[{fmt}] rejects it for built-in unsigned integers.
-* pass:[{fmt}]'s built-in integers zero-pad `c` (`{:05c}` of 65 is `0000A`); these formatters ignore the `0`, as they do the sign and `#`, so `{:05c}` is `A    `.
+* pass:[{fmt}]'s built-in integers zero-pad `c` (`{:05c}` of 65 is `"0000A"`); these formatters ignore the `0`, as they do the sign and `#`, so `{:05c}` is `"A    "`.
 
 == Default
 
