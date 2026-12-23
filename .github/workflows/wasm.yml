@@ -67,9 +67,10 @@ jobs:
           # Boost.Container's thread_mutex down its Windows path and fails to compile.
           # Emscripten always provides the pthread API (single-threaded no-op stubs
           # without -pthread), so defining it here is correct for this target.
+          # Emscripten compiles throw but aborts there at run time unless exceptions are enabled.
           # The wasm stack defaults to 64 KB; raise it to the typical desktop 8 MB so
           # examples with large stack arrays behave as they do on other platforms.
-          emcmake cmake -DBOOST_INCLUDE_LIBRARIES=$LIBRARY -DBUILD_TESTING=ON -DCMAKE_CXX_STANDARD=${{matrix.cxxstd}} -DCMAKE_CXX_FLAGS="-DBOOST_HAS_PTHREADS" -DCMAKE_EXE_LINKER_FLAGS="-sSTACK_SIZE=8388608" ..
+          emcmake cmake -DBOOST_INCLUDE_LIBRARIES=$LIBRARY -DBUILD_TESTING=ON -DCMAKE_CXX_STANDARD=${{matrix.cxxstd}} -DCMAKE_CXX_FLAGS="-DBOOST_HAS_PTHREADS -fexceptions" -DCMAKE_EXE_LINKER_FLAGS="-sSTACK_SIZE=8388608" ..
 
       - name: Build tests
         run: |

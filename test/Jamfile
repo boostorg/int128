@@ -71,10 +71,13 @@ run test_limits_i128.cpp ;
 run test_climits.cpp ;
 
 run test_bit.cpp ;
+run test_bit_rotate_int_min.cpp ;
 run test_byte_conversions.cpp ;
 run test_literals.cpp ;
 run test_from_chars_bases.cpp ;
 run test_stream.cpp ;
+run test_stream_wide_extraction.cpp ;
+run test_stream_extraction_putback.cpp ;
 
 run test_mixed_type_sign_compare.cpp ;
 run test_mixed_type_sign_conversion.cpp ;
@@ -99,6 +102,10 @@ run test_integer_comparison.cpp ;
 
 run test_format.cpp ;
 run test_fmt_format.cpp ;
+run test_format_width_overflow.cpp ;
+run test_fmt_format_width_overflow.cpp ;
+run test_format_specs.cpp ;
+run test_fmt_format_specs.cpp ;
 
 run test_div.cpp ;
 run test_div_primitives.cpp ;
@@ -180,6 +187,7 @@ run github_issue_432.cpp ;
 compile github_issue_477.cpp ;
 run github_issue_479.cpp ;
 compile github_issue_480.cpp ;
+compile test_bit_rotate_int_min_cx.cpp ;
 
 # Compilation of individual headers
 compile compile_tests/int128_master_header_compile.cpp ;
@@ -190,6 +198,8 @@ compile compile_tests/charconv_compile.cpp ;
 compile compile_tests/climits_compile.cpp ;
 compile compile_tests/cstdlib_compile.cpp ;
 compile compile_tests/format_compile.cpp ;
+compile compile_tests/format_specs_compile.cpp ;
+compile compile_tests/fmt_format_specs_compile.cpp ;
 compile compile_tests/hash_compile.cpp ;
 compile compile_tests/int128_compile.cpp ;
 compile compile_tests/iostream_compile.cpp ;
@@ -207,3 +217,4 @@ compile-fail compile_tests/literals_invalid_fail.cpp ;
 compile-fail compile_tests/utilities_comparison_fail.cpp ;
 compile-fail compile_tests/byte_conversions_extent_fail.cpp ;
 compile-fail compile_tests/byte_conversions_target_fail.cpp ;
+compile-fail compile_tests/format_dynamic_width_mixed_fail.cpp : [ requires cxx20_hdr_format ] ;
