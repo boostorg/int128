@@ -9613,16 +9613,16 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int countr_one(const uint
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr uint128 rotl(const uint128 x, const int s) noexcept
 {
-    // __builtin_stdc_rotate_left not available
+    // __builtin_stdc_rotate_left not available; negate in unsigned so s == INT_MIN is defined
     constexpr auto mask {127U};
-    return x << (static_cast<unsigned>(s) & mask) | x >> (static_cast<unsigned>(-s) & mask);
+    return x << (static_cast<unsigned>(s) & mask) | x >> ((0U - static_cast<unsigned>(s)) & mask);
 }
 
 BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr uint128 rotr(const uint128 x, const int s) noexcept
 {
-    // __builtin_stdc_rotate_right not available
+    // __builtin_stdc_rotate_right not available; negate in unsigned so s == INT_MIN is defined
     constexpr auto mask {127U};
-    return x >> (static_cast<unsigned>(s) & mask) | x << (static_cast<unsigned>(-s) & mask);
+    return x >> (static_cast<unsigned>(s) & mask) | x << ((0U - static_cast<unsigned>(s)) & mask);
 }
 
 namespace impl {
@@ -10771,6 +10771,12 @@ BOOST_INT128_HOST_DEVICE constexpr std::size_t strlen(const T* str) noexcept
 #include <cstring>
 #include <limits>
 
+// libstdc++ cancels a thread (pthread_cancel) by unwinding with abi::__forced_unwind, which
+// must be rethrown by every handler that catches it
+#if defined(__GLIBCXX__)
+#include <cxxabi.h>
+#endif
+
 #endif
 
 namespace boost {
@@ -10794,98 +10800,217 @@ BOOST_INT128_INLINE_CONSTEXPR bool is_streamable_overload_v = streamable_overloa
 #  pragma GCC diagnostic ignored "-Wsign-conversion"
 #endif
 
-BOOST_INT128_EXPORT template <typename charT, typename traits, typename LibIntegerType>
-auto operator>>(std::basic_istream<charT, traits>& is, LibIntegerType& v)
-    -> std::enable_if_t<detail::is_streamable_overload_v<LibIntegerType>, std::basic_istream<charT, traits>&>
+namespace detail {
+
+// Reads the characters of a number one at a time from a stream buffer, the way std::num_get reads.
+// A character is only peeked until it is known to belong to the number, so the first character
+// that does not belong is never consumed and nothing is ever put back. A character that does not
+// narrow to char unchanged (a wide letter whose low byte is a digit) is not part of the number.
+// Returns the error state to set: eofbit if the end of input was reached, failbit if no value
+// was read, in which case v is zero. A sign and a 0x prefix that were read stay consumed.
+template <typename charT, typename traits, typename LibIntegerType>
+auto extract_integer(std::basic_streambuf<charT, traits>* sb, const std::ios_base::fmtflags flags, LibIntegerType& v) -> std::ios_base::iostate
 {
-    charT t_buffer[detail::mini_to_chars_buffer_size] {};
-    is >> std::ws >> std::setw(static_cast<int>(detail::mini_to_chars_buffer_size) - 1) >> t_buffer;
+    bool hit_eof {false};
 
-    const auto t_buffer_len {std::char_traits<charT>::length(t_buffer)};
-
-    char buffer[detail::mini_to_chars_buffer_size] {};
-    auto buffer_start {buffer};
-
-    // Narrowed element by element even for char: a std::memcpy here makes GCC 15 ICE
-    // (nonnull_arg_p) when this is instantiated from the module in a consumer
-    auto first {buffer};
-    auto t_first {t_buffer};
-    const auto t_buffer_end {t_buffer + detail::strlen(t_buffer)};
-
-    while (t_first != t_buffer_end)
+    // The next character as plain ASCII, or '\0' for the end of input or a character that is not
+    const auto peek = [sb, &hit_eof]() -> char
     {
-        *first++ = static_cast<char>(*t_first++);
-    }
+        const auto next {sb->sgetc()};
+        if (traits::eq_int_type(next, traits::eof()))
+        {
+            hit_eof = true;
+            return '\0';
+        }
 
-    const auto flags {is.flags()};
+        const auto as_char {traits::to_char_type(next)};
+        const auto narrowed {static_cast<char>(as_char)};
+        return traits::eq(static_cast<charT>(narrowed), as_char) ? narrowed : '\0';
+    };
+
     int base {10};
-
-    std::size_t removed_prefix_chars {0};
-
     if (flags & std::ios_base::oct)
     {
-        // No prefix is stripped: in base 8 a leading zero is already an ordinary digit,
-        // so "017" reads as 15 and "08" reads as 0 leaving the '8' in the stream, which
-        // is what num_get does for the builtin types.
+        // A leading zero is an ordinary digit in base 8
         base = 8;
     }
     else if (flags & std::ios_base::hex)
     {
         base = 16;
+    }
 
-        // The 0x/0X prefix can follow a leading sign ("-0x1a")
-        auto digit_scan {buffer_start};
+    // The sign and the significant digits, ready for from_chars. Leading zeros are counted
+    // but not stored, so the run of digits can be any length.
+    char buffer[mini_to_chars_buffer_size] {};
+    std::size_t length {0};
+    std::size_t sign_length {0};
+    std::size_t digits {0};
+    bool first_digit_is_zero {false};
+    bool prefix_seen {false};
+    bool too_long {false};
 
-        BOOST_INT128_IF_CONSTEXPR (std::numeric_limits<LibIntegerType>::is_signed)
+    auto c {peek()};
+
+    // An unsigned type does not accept a sign, so it is left in the stream and is not a digit
+    BOOST_INT128_IF_CONSTEXPR (std::numeric_limits<LibIntegerType>::is_signed)
+    {
+        if (c == '-')
         {
-            if (*digit_scan == '-')
+            buffer[length++] = '-';
+            sign_length = 1U;
+            sb->sbumpc();
+            c = peek();
+        }
+    }
+
+    while (true)
+    {
+        const auto digit {static_cast<int>(impl::digit_from_char(c))};
+
+        if (digit >= base)
+        {
+            // 0x or 0X directly after a single leading zero is a prefix, not part of the value
+            if (base == 16 && !prefix_seen && digits == 1U && first_digit_is_zero && (c == 'x' || c == 'X'))
             {
-                ++digit_scan;
+                prefix_seen = true;
+                digits = 0U;
+                length = sign_length;
+                sb->sbumpc();
+                c = peek();
+                continue;
+            }
+
+            break;
+        }
+
+        if (digits == 0U)
+        {
+            first_digit_is_zero = digit == 0;
+        }
+
+        ++digits;
+
+        if (length > sign_length || digit != 0)
+        {
+            if (length + 1U < mini_to_chars_buffer_size)
+            {
+                buffer[length++] = c;
+            }
+            else
+            {
+                // More significant digits than any 128-bit value has in these bases
+                too_long = true;
             }
         }
 
-        if (digit_scan[0] == '0' && (digit_scan[1] == 'x' || digit_scan[1] == 'X'))
-        {
-            char* dst {digit_scan};
-            char* src {digit_scan + 2};
-
-            while (*src != '\0')
-            {
-                *dst++ = *src++;
-            }
-
-            *dst = '\0';
-            removed_prefix_chars = 2U;
-        }
+        sb->sbumpc();
+        c = peek();
     }
 
-    const auto r {detail::from_chars(buffer_start, buffer + detail::strlen(buffer), v, base)};
-
-    // Put back unconsumed characters
-    std::size_t consumed {};
-    if (r < 0)
+    std::ios_base::iostate state {std::ios_base::goodbit};
+    if (hit_eof)
     {
-        consumed = removed_prefix_chars + static_cast<std::size_t>(-r);
+        state |= std::ios_base::eofbit;
     }
 
-    BOOST_INT128_ASSERT(t_buffer_len >= consumed);
-    const auto return_chars {t_buffer_len - consumed};
+    // from_chars returns the negated number of characters consumed on success, so anything
+    // not negative is an errno value (EDOM for a value that does not fit)
+    bool good {digits != 0U && !too_long};
+    LibIntegerType value {};
 
-    for (std::size_t i {}; i < return_chars; ++i)
+    if (good && length > sign_length)
     {
-        is.putback(t_buffer[t_buffer_len - i - 1]);
+        good = from_chars(buffer, buffer + length, value, base) < 0;
     }
 
-    // from_chars returns the negated number of characters consumed on success, so
-    // anything not negative means no digits were extracted: r == 0 is a first
-    // character that is not a digit in the base, and r > 0 is an errno value
-    // (EINVAL for an empty input or a sign, EDOM for a value that does not fit).
-    // The stream has to report all of those as a failure. This must come after the
-    // putback loop: putback fails its own sentry once failbit is set.
-    if (r >= 0)
+    if (good)
+    {
+        v = value;
+    }
+    else
     {
         v = LibIntegerType{};
-        is.setstate(std::ios_base::failbit);
+        state |= std::ios_base::failbit;
+    }
+
+    return state;
+}
+
+// Sets badbit without letting the stream's exception mask throw. The handler is catch (...)
+// because the std::ios_base::failure thrown by setstate can be a different type than the
+// one named here (the old string ABI of GCC 5).
+template <typename charT, typename traits>
+void set_badbit_no_throw(std::basic_istream<charT, traits>& is)
+{
+    #ifndef BOOST_INT128_DISABLE_EXCEPTIONS
+
+    try
+    {
+        is.setstate(std::ios_base::badbit);
+    }
+    catch (...)
+    {
+    }
+
+    #else
+
+    static_cast<void>(is);
+
+    #endif
+}
+
+} // namespace detail
+
+BOOST_INT128_EXPORT template <typename charT, typename traits, typename LibIntegerType>
+auto operator>>(std::basic_istream<charT, traits>& is, LibIntegerType& v)
+    -> std::enable_if_t<detail::is_streamable_overload_v<LibIntegerType>, std::basic_istream<charT, traits>&>
+{
+    // Skips leading whitespace only if skipws is set, and sets failbit (and eofbit at the end of
+    // the input) when there is nothing to read
+    const typename std::basic_istream<charT, traits>::sentry sentry {is, false};
+
+    if (!sentry)
+    {
+        v = LibIntegerType{};
+        return is;
+    }
+
+    std::ios_base::iostate state {std::ios_base::goodbit};
+
+    #ifndef BOOST_INT128_DISABLE_EXCEPTIONS
+
+    // Like the builtin types: an exception from the stream buffer sets badbit and is
+    // rethrown only if badbit is in the exception mask
+    try
+    {
+        state = detail::extract_integer(is.rdbuf(), is.flags(), v);
+    }
+    #if defined(__GLIBCXX__)
+    catch (abi::__forced_unwind&)
+    {
+        detail::set_badbit_no_throw(is);
+        throw;
+    }
+    #endif
+    catch (...)
+    {
+        detail::set_badbit_no_throw(is);
+
+        if ((is.exceptions() & std::ios_base::badbit) != 0)
+        {
+            throw;
+        }
+    }
+
+    #else
+
+    state = detail::extract_integer(is.rdbuf(), is.flags(), v);
+
+    #endif
+
+    if (state != std::ios_base::goodbit)
+    {
+        is.setstate(state);
     }
 
     return is;
@@ -13129,9 +13254,13 @@ BOOST_INT128_EXPORT BOOST_INT128_HOST_DEVICE constexpr int128 rem_euclid(const i
 // [amalgamate] skipped duplicate include of boost/int128/int128.hpp
 
 #ifndef BOOST_INT128_BUILD_MODULE
+#include <climits>
+#include <limits>
+#include <locale>
 #include <string>
 #include <format>
 #include <tuple>
+#include <type_traits>
 #endif
 
 #define BOOST_INT128_HAS_FORMAT
@@ -13160,18 +13289,52 @@ enum class alignment
     center  // ^
 };
 
+// Everything the parser learns from one replacement field
+struct format_spec
+{
+    int base {10};
+    int padding_digits {0};     // A literal width
+    int width_arg_id {-1};      // The argument that holds the width, or -1
+    sign_option sign {sign_option::negative};
+    bool is_upper {false};
+    bool prefix {false};
+    bool zero_pad {false};
+    bool localized {false};     // The L option
+    bool as_char {false};       // The c presentation type
+    char fill_char {' '};
+    alignment align {alignment::none};
+};
+
+// Reads the decimal digits at it into value and returns the position after them.
+// A number that does not fit in an int is an error, so the accumulation never overflows.
+template <typename Iterator>
+constexpr auto parse_bounded_number(Iterator it, const Iterator end, int& value, const char* message) -> Iterator
+{
+    static_cast<void>(message); // Unused when exceptions are disabled
+
+    while (it != end && *it >= '0' && *it <= '9')
+    {
+        const auto digit {static_cast<int>(*it - '0')};
+        if (value > (INT_MAX - digit) / 10)
+        {
+            BOOST_INT128_THROW_EXCEPTION(std::format_error(message));
+        }
+        else
+        {
+            value = value * 10 + digit;
+        }
+        ++it;
+    }
+
+    return it;
+}
+
+// Parses [[fill]align][sign][#][0][width][L][type] into spec and returns the end of the field.
+// The width is a number, or an argument reference: {} or {n}.
 template <typename ParseContext>
-constexpr auto parse_impl(ParseContext& ctx)
+constexpr auto parse_impl(ParseContext& ctx, format_spec& spec)
 {
     auto it {ctx.begin()};
-    int base = 10;
-    bool is_upper = false;
-    int padding_digits = 0;
-    auto sign = sign_option::negative;
-    bool prefix = false;
-    bool zero_pad = false;
-    char fill_char = ' ';
-    auto align = alignment::none;
 
     // Parse fill and alignment: [[fill]align]
     // Alignment characters are: < (left), > (right), ^ (center)
@@ -13182,18 +13345,18 @@ constexpr auto parse_impl(ParseContext& ctx)
         ++next;
         if (next != ctx.end() && (*next == '<' || *next == '>' || *next == '^'))
         {
-            fill_char = *it;
+            spec.fill_char = *it;
             it = next;
             switch (*it)
             {
                 case '<':
-                    align = alignment::left;
+                    spec.align = alignment::left;
                     break;
                 case '>':
-                    align = alignment::right;
+                    spec.align = alignment::right;
                     break;
                 case '^':
-                    align = alignment::center;
+                    spec.align = alignment::center;
                     break;
                 default:                        // LCOV_EXCL_LINE
                     BOOST_INT128_UNREACHABLE;   // LCOV_EXCL_LINE
@@ -13206,13 +13369,13 @@ constexpr auto parse_impl(ParseContext& ctx)
             switch (*it)
             {
                 case '<':
-                    align = alignment::left;
+                    spec.align = alignment::left;
                     break;
                 case '>':
-                    align = alignment::right;
+                    spec.align = alignment::right;
                     break;
                 case '^':
-                    align = alignment::center;
+                    spec.align = alignment::center;
                     break;
                 default:                        // LCOV_EXCL_LINE
                     BOOST_INT128_UNREACHABLE;   // LCOV_EXCL_LINE
@@ -13226,15 +13389,15 @@ constexpr auto parse_impl(ParseContext& ctx)
     {
         switch (*it) {
             case ' ':
-                sign = sign_option::space;
+                spec.sign = sign_option::space;
                 ++it;
                 break;
             case '+':
-                sign = sign_option::plus;
+                spec.sign = sign_option::plus;
                 ++it;
                 break;
             case '-':
-                sign = sign_option::negative;
+                spec.sign = sign_option::negative;
                 ++it;
                 break;
             default:
@@ -13245,21 +13408,71 @@ constexpr auto parse_impl(ParseContext& ctx)
     // Alternate form option
     if (it != ctx.end() && *it == '#')
     {
-        prefix = true;
+        spec.prefix = true;
         ++it;
     }
 
     // Zero-pad flag (std::format places '0' before the width)
     if (it != ctx.end() && *it == '0')
     {
-        zero_pad = true;
+        spec.zero_pad = true;
         ++it;
     }
 
-    // Parse the width
-    while (it != ctx.end() && *it >= '0' && *it <= '9')
+    // Parse the width. Any width that fits in an int is accepted; a larger one is an error.
+    if (it != ctx.end() && *it == '{')
     {
-        padding_digits = padding_digits * 10 + (*it - '0');
+        // The width comes from an argument, which is resolved when the value is formatted
+        ++it;
+        int arg_id {0};
+        if (it != ctx.end() && *it == '}')
+        {
+            arg_id = static_cast<int>(ctx.next_arg_id());
+        }
+        else if (it != ctx.end() && *it >= '0' && *it <= '9')
+        {
+            // An index is 0 or starts with a nonzero digit
+            if (*it == '0')
+            {
+                ++it;
+            }
+            else
+            {
+                it = parse_bounded_number(it, ctx.end(), arg_id, "Argument index is too large");
+            }
+
+            ctx.check_arg_id(static_cast<std::size_t>(arg_id));
+        }
+        else
+        {
+            BOOST_INT128_THROW_EXCEPTION(std::format_error("Expected an argument index or '}' in the width"));
+        }
+
+        if (it != ctx.end() && *it == '}')
+        {
+            spec.width_arg_id = arg_id;
+            ++it;
+
+            // Where the context knows the argument types (C++26), check that the width can be an integer
+            if constexpr (requires { ctx.check_dynamic_spec_integral(static_cast<std::size_t>(arg_id)); })
+            {
+                ctx.check_dynamic_spec_integral(static_cast<std::size_t>(arg_id));
+            }
+        }
+        else
+        {
+            BOOST_INT128_THROW_EXCEPTION(std::format_error("Expected '}' after the width argument"));
+        }
+    }
+    else
+    {
+        it = parse_bounded_number(it, ctx.end(), spec.padding_digits, "Width is too large");
+    }
+
+    // Locale specific form
+    if (it != ctx.end() && *it == 'L')
+    {
+        spec.localized = true;
         ++it;
     }
 
@@ -13269,31 +13482,42 @@ constexpr auto parse_impl(ParseContext& ctx)
         switch (*it++)
         {
             case 'b':
-                base = 2;
+                spec.base = 2;
                 break;
             case 'B':
-                base = 2;
-                is_upper = true;
+                spec.base = 2;
+                spec.is_upper = true;
                 break;
 
             case 'o':
-                base = 8;
+                spec.base = 8;
                 break;
 
             case 'd':
-                base = 10;
+                spec.base = 10;
                 break;
 
             case 'x':
-                base = 16;
+                spec.base = 16;
                 break;
             case 'X':
-                base = 16;
-                is_upper = true;
+                spec.base = 16;
+                spec.is_upper = true;
                 break;
+
+            case 'c':
+                spec.as_char = true;
+                break;
+
             default:                                                                                // LCOV_EXCL_LINE
                 BOOST_INT128_THROW_EXCEPTION(std::format_error("Unsupported format specifier"));    // LCOV_EXCL_LINE
         }
+    }
+
+    // A character has no sign, prefix or zero fill: those options are accepted and ignored
+    if (spec.as_char)
+    {
+        spec.zero_pad = false;
     }
 
     // Verify we're at the closing brace
@@ -13302,7 +13526,124 @@ constexpr auto parse_impl(ParseContext& ctx)
         BOOST_INT128_THROW_EXCEPTION(std::format_error("Expected '}' in format string")); // LCOV_EXCL_LINE
     }
 
-    return std::make_tuple(base, padding_digits, sign, is_upper, prefix, zero_pad, fill_char, align, it);
+    return it;
+}
+
+// Takes the width from a format argument. Only the standard integer types hold a width, and the value
+// must be non-negative and no larger than INT_MAX. Anything else gives -1.
+struct width_visitor
+{
+    template <typename U>
+    constexpr auto operator()([[maybe_unused]] const U value) const -> int
+    {
+        int result {-1};
+
+        if constexpr (std::is_same_v<U, int> || std::is_same_v<U, unsigned> ||
+                      std::is_same_v<U, long long> || std::is_same_v<U, unsigned long long>)
+        {
+            bool non_negative {true};
+            if constexpr (std::is_signed_v<U>)
+            {
+                non_negative = value >= 0;
+            }
+
+            if (non_negative && static_cast<unsigned long long>(value) <= static_cast<unsigned long long>(INT_MAX))
+            {
+                result = static_cast<int>(value);
+            }
+        }
+
+        return result;
+    }
+};
+
+template <typename FormatContext>
+BOOST_INT128_CONSTEXPR_FORMAT auto dynamic_width(FormatContext& ctx, const int arg_id) -> std::size_t
+{
+    const auto arg {ctx.arg(static_cast<std::size_t>(arg_id))};
+
+    // C++26 replaces std::visit_format_arg with a member function, and deprecates the former
+    int width {-1};
+    if constexpr (requires { arg.visit(width_visitor{}); })
+    {
+        width = arg.visit(width_visitor{});
+    }
+    else
+    {
+        width = std::visit_format_arg(width_visitor{}, arg);
+    }
+
+    if (width < 0)
+    {
+        BOOST_INT128_THROW_EXCEPTION(std::format_error("The width argument must be a non-negative standard integer no larger than INT_MAX"));
+    }
+
+    return width < 0 ? std::size_t{0} : static_cast<std::size_t>(width);
+}
+
+// Inserts the separator of the locale between the digit groups of s (the digits only, no sign or prefix).
+// The last group size repeats; a size of zero or less, or CHAR_MAX, ends the grouping.
+inline void group_digits(std::string& s, const std::locale& loc)
+{
+    const auto& facet {std::use_facet<std::numpunct<char>>(loc)};
+    const auto grouping {facet.grouping()};
+    const auto separator {facet.thousands_sep()};
+
+    std::string result;
+    std::size_t group_index {0};
+    auto remaining {s.size()};
+
+    while (remaining != 0U)
+    {
+        std::size_t group_size {0};
+        if (!grouping.empty())
+        {
+            const auto index {group_index < grouping.size() ? group_index : grouping.size() - 1U};
+            const auto size_value {static_cast<int>(grouping[index])};
+            if (size_value > 0 && size_value != CHAR_MAX)
+            {
+                group_size = static_cast<std::size_t>(size_value);
+            }
+        }
+
+        // No more groups: the remaining digits stay together
+        if (group_size == 0U || group_size >= remaining)
+        {
+            result.insert(0, s, 0, remaining);
+            break;
+        }
+
+        result.insert(0, s, remaining - group_size, group_size);
+        result.insert(result.begin(), separator);
+        remaining -= group_size;
+        ++group_index;
+    }
+
+    s = result;
+}
+
+// Converts a value to the character it names. A value outside the range of char is an error.
+template <typename T>
+constexpr auto integer_to_char(const T v) -> char
+{
+    bool in_range {v <= T{static_cast<int>((std::numeric_limits<char>::max)())}};
+
+    if constexpr (std::is_same_v<T, boost::int128::int128>)
+    {
+        in_range = in_range && v >= T{static_cast<int>((std::numeric_limits<char>::min)())};
+    }
+
+    char result {};
+    if (in_range)
+    {
+        result = static_cast<char>(static_cast<int>(v));
+    }
+    else
+    {
+        BOOST_INT128_THROW_EXCEPTION(std::format_error("The value is not representable as a character"));
+    }
+
+    return result;
 }
 
 template <typename T>
@@ -13324,225 +13665,218 @@ namespace std {
 template <boost::int128::detail::is_library_type T>
 struct formatter<T>
 {
-    int base;
-    int padding_digits;
-    boost::int128::detail::sign_option sign;
-    bool is_upper;
-    bool prefix;
-    bool zero_pad;
-    char fill_char;
-    boost::int128::detail::alignment align;
+    boost::int128::detail::format_spec spec {};
 
-    constexpr formatter() : base {10},
-                            padding_digits {0},
-                            sign {boost::int128::detail::sign_option::negative},
-                            is_upper {false},
-                            prefix {false},
-                            zero_pad {false},
-                            fill_char {' '},
-                            align {boost::int128::detail::alignment::none}
-    {}
+    constexpr formatter() = default;
 
     constexpr auto parse(format_parse_context& ctx)
     {
-        const auto res {boost::int128::detail::parse_impl(ctx)};
+        spec = boost::int128::detail::format_spec{};
 
-        base = std::get<0>(res);
-        padding_digits = std::get<1>(res);
-        sign = std::get<2>(res);
-        is_upper = std::get<3>(res);
-        prefix = std::get<4>(res);
-        zero_pad = std::get<5>(res);
-        fill_char = std::get<6>(res);
-        align = std::get<7>(res);
-
-        return std::get<8>(res);
+        return boost::int128::detail::parse_impl(ctx, spec);
     }
 
     template <typename FormatContext>
     BOOST_INT128_CONSTEXPR_FORMAT auto format(T v, FormatContext& ctx) const
     {
-        char buffer[boost::int128::detail::mini_to_chars_buffer_size];
-        bool isneg {false};
-        boost::int128::uint128 abs_v {};
+        const std::size_t width {spec.width_arg_id >= 0 ? boost::int128::detail::dynamic_width(ctx, spec.width_arg_id)
+                                                        : static_cast<std::size_t>(spec.padding_digits)};
 
-        if constexpr (std::is_same_v<T, boost::int128::int128>)
+        std::string s;
+
+        if (spec.as_char)
         {
-            if (v < 0)
+            s.push_back(boost::int128::detail::integer_to_char(v));
+        }
+        else
+        {
+            char buffer[boost::int128::detail::mini_to_chars_buffer_size];
+            bool isneg {false};
+            boost::int128::uint128 abs_v {};
+
+            if constexpr (std::is_same_v<T, boost::int128::int128>)
             {
-                isneg = true;
-                // Can't negate int128::min(), handle specially
-                if (v == (std::numeric_limits<T>::min)())
+                if (v < 0)
                 {
-                    abs_v = boost::int128::uint128{UINT64_C(0x8000000000000000), 0};
+                    isneg = true;
+                    // Can't negate int128::min(), handle specially
+                    if (v == (std::numeric_limits<T>::min)())
+                    {
+                        abs_v = boost::int128::uint128{UINT64_C(0x8000000000000000), 0};
+                    }
+                    else
+                    {
+                        abs_v = static_cast<boost::int128::uint128>(-v);
+                    }
                 }
                 else
                 {
-                    abs_v = static_cast<boost::int128::uint128>(-v);
+                    abs_v = static_cast<boost::int128::uint128>(v);
                 }
             }
             else
             {
                 abs_v = static_cast<boost::int128::uint128>(v);
             }
-        }
-        else
-        {
-            abs_v = static_cast<boost::int128::uint128>(v);
-        }
 
-        const auto end = boost::int128::detail::mini_to_chars(buffer, abs_v, base, is_upper);
-        std::string s(end, buffer + sizeof(buffer));
+            // The buffer ends in a terminator, which is not part of the digits
+            const auto end {boost::int128::detail::mini_to_chars(buffer, abs_v, spec.base, spec.is_upper)};
+            s.assign(end, buffer + sizeof(buffer) - 1);
 
-        // The alternate form never adds an octal prefix to a zero: std::format("{:#o}", 0) is "0"
-        const bool add_prefix {prefix && !(base == 8 && abs_v == 0U)};
-
-        // Calculate prefix length that will be added later
-        std::size_t prefix_len {0};
-        if (add_prefix)
-        {
-            switch (base)
+            if (spec.localized)
             {
-                case 2:
-                case 16:
-                    prefix_len = 2;  // "0b", "0B", "0x", or "0X"
-                    break;
-                case 8:
-                    prefix_len = 1;  // "0"
-                    break;
-                default:
-                    break;
-            }
-        }
-
-        // Calculate sign length that will be added later
-        std::size_t sign_len {0};
-        if (sign == boost::int128::detail::sign_option::plus || sign == boost::int128::detail::sign_option::space || isneg)
-        {
-            sign_len = 1;
-        }
-
-        // Zero-padding applies only with the '0' flag and no explicit alignment.
-        // Account for prefix and sign in the padding calculation.
-        if (zero_pad && align == boost::int128::detail::alignment::none && padding_digits > 0)
-        {
-            auto target_digit_width {static_cast<std::size_t>(padding_digits)};
-            if (target_digit_width > prefix_len + sign_len)
-            {
-                target_digit_width -= prefix_len + sign_len;
-            }
-            else
-            {
-                target_digit_width = 0;
+                boost::int128::detail::group_digits(s, ctx.locale());
             }
 
-            if (s.size() - 1u < target_digit_width)
-            {
-                s.insert(s.begin(), target_digit_width - s.size() + 1u, '0');
-            }
-        }
+            // The alternate form never adds an octal prefix to a zero: std::format("{:#o}", 0) is "0"
+            const bool add_prefix {spec.prefix && !(spec.base == 8 && abs_v == 0U)};
 
-        if (add_prefix)
-        {
-            switch (base)
+            // Calculate prefix length that will be added later
+            std::size_t prefix_len {0};
+            if (add_prefix)
             {
-                case 2:
-                    if (is_upper)
-                    {
-                        s.insert(s.begin(), 'B');
-                    }
-                    else
-                    {
-                        s.insert(s.begin(), 'b');
-                    }
-                    s.insert(s.begin(), '0');
-                    break;
-                case 8:
-                    s.insert(s.begin(), '0');
-                    break;
-                case 16:
-                    if (is_upper)
-                    {
-                        s.insert(s.begin(), 'X');
-                    }
-                    else
-                    {
-                        s.insert(s.begin(), 'x');
-                    }
-                    s.insert(s.begin(), '0');
-                    break;
-                default:
-                    // Nothing to do
-                    break;
-            }
-        }
-
-        // Insert our sign
-        switch (sign)
-        {
-            case boost::int128::detail::sign_option::plus:
-                if (isneg)
+                switch (spec.base)
                 {
-                    s.insert(s.begin(), '-');
+                    case 2:
+                    case 16:
+                        prefix_len = 2;  // "0b", "0B", "0x", or "0X"
+                        break;
+                    case 8:
+                        prefix_len = 1;  // "0"
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            // Calculate sign length that will be added later
+            std::size_t sign_len {0};
+            if (spec.sign == boost::int128::detail::sign_option::plus || spec.sign == boost::int128::detail::sign_option::space || isneg)
+            {
+                sign_len = 1;
+            }
+
+            // Zero-padding applies only with the '0' flag and no explicit alignment.
+            // Account for prefix and sign in the padding calculation.
+            if (spec.zero_pad && spec.align == boost::int128::detail::alignment::none && width > 0U)
+            {
+                auto target_digit_width {width};
+                if (target_digit_width > prefix_len + sign_len)
+                {
+                    target_digit_width -= prefix_len + sign_len;
                 }
                 else
                 {
-                    s.insert(s.begin(), '+');
+                    target_digit_width = 0;
                 }
-                break;
-            case boost::int128::detail::sign_option::space:
-                if (!isneg)
+
+                if (s.size() < target_digit_width)
                 {
-                    s.insert(s.begin(), ' ');
+                    s.insert(s.begin(), target_digit_width - s.size(), '0');
                 }
-                if constexpr (std::is_same_v<T, boost::int128::int128>)
+            }
+
+            if (add_prefix)
+            {
+                switch (spec.base)
                 {
+                    case 2:
+                        if (spec.is_upper)
+                        {
+                            s.insert(s.begin(), 'B');
+                        }
+                        else
+                        {
+                            s.insert(s.begin(), 'b');
+                        }
+                        s.insert(s.begin(), '0');
+                        break;
+                    case 8:
+                        s.insert(s.begin(), '0');
+                        break;
+                    case 16:
+                        if (spec.is_upper)
+                        {
+                            s.insert(s.begin(), 'X');
+                        }
+                        else
+                        {
+                            s.insert(s.begin(), 'x');
+                        }
+                        s.insert(s.begin(), '0');
+                        break;
+                    default:
+                        // Nothing to do
+                        break;
+                }
+            }
+
+            // Insert our sign
+            switch (spec.sign)
+            {
+                case boost::int128::detail::sign_option::plus:
                     if (isneg)
                     {
                         s.insert(s.begin(), '-');
                     }
-                }
-                break;
-            case boost::int128::detail::sign_option::negative:
-                if constexpr (std::is_same_v<T, boost::int128::int128>)
-                {
-                    if (isneg)
+                    else
                     {
-                        s.insert(s.begin(), '-');
+                        s.insert(s.begin(), '+');
                     }
-                }
-                break;
-            default:                        // LCOV_EXCL_LINE
-                BOOST_INT128_UNREACHABLE;   // LCOV_EXCL_LINE
+                    break;
+                case boost::int128::detail::sign_option::space:
+                    if (!isneg)
+                    {
+                        s.insert(s.begin(), ' ');
+                    }
+                    if constexpr (std::is_same_v<T, boost::int128::int128>)
+                    {
+                        if (isneg)
+                        {
+                            s.insert(s.begin(), '-');
+                        }
+                    }
+                    break;
+                case boost::int128::detail::sign_option::negative:
+                    if constexpr (std::is_same_v<T, boost::int128::int128>)
+                    {
+                        if (isneg)
+                        {
+                            s.insert(s.begin(), '-');
+                        }
+                    }
+                    break;
+                default:                        // LCOV_EXCL_LINE
+                    BOOST_INT128_UNREACHABLE;   // LCOV_EXCL_LINE
+            }
         }
 
-        s.erase(0, s.find_first_not_of('\0'));
-        s.erase(s.find_last_not_of('\0') + 1);
-
-        // Apply alignment. An explicit alignment uses fill_char; with no explicit
-        // alignment and no zero-padding, integer types default to right alignment
-        // with the fill character (matching std::format).
-        if (s.size() < static_cast<std::size_t>(padding_digits) &&
-            (align != boost::int128::detail::alignment::none || !zero_pad))
+        // An explicit alignment wins; otherwise integers align right (matching std::format)
+        // and a character aligns left. Zero padding was applied above.
+        if (s.size() < width &&
+            (spec.align != boost::int128::detail::alignment::none || !spec.zero_pad))
         {
-            auto fill_count = static_cast<std::size_t>(padding_digits) - s.size();
-            const auto effective_align = (align == boost::int128::detail::alignment::none)
-                                             ? boost::int128::detail::alignment::right
-                                             : align;
+            auto fill_count {width - s.size()};
+            auto effective_align {spec.align};
+            if (effective_align == boost::int128::detail::alignment::none)
+            {
+                effective_align = spec.as_char ? boost::int128::detail::alignment::left : boost::int128::detail::alignment::right;
+            }
+
             switch (effective_align)
             {
                 case boost::int128::detail::alignment::left:
-                    s.append(fill_count, fill_char);
+                    s.append(fill_count, spec.fill_char);
                     break;
                 case boost::int128::detail::alignment::right:
-                    s.insert(s.begin(), fill_count, fill_char);
+                    s.insert(s.begin(), fill_count, spec.fill_char);
                     break;
                 case boost::int128::detail::alignment::center:
                 {
                     auto left_fill = fill_count / 2;
                     auto right_fill = fill_count - left_fill;
-                    s.insert(s.begin(), left_fill, fill_char);
-                    s.append(right_fill, fill_char);
+                    s.insert(s.begin(), left_fill, spec.fill_char);
+                    s.append(right_fill, spec.fill_char);
                     break;
                 }
                 default:                        // LCOV_EXCL_LINE
